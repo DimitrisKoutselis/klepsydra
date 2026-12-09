@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/klepsydra-dark.svg">
+    <img src="brand/klepsydra-light.svg" alt="Klepsydra logo" width="96">
+  </picture>
+</p>
+
 # Klepsydra
 
 Self-hosted, multi-tenant LLM observability: traces, sessions, token cost, prompt registry, datasets and experiments.
