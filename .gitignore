@@ -1,0 +1,7 @@
+.env
+server/target/
+__pycache__/
+*.egg-info/
+.playwright-mcp/
+.claude/
+.impeccable/

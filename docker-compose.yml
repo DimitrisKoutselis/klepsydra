@@ -1,0 +1,92 @@
+services:
+  postgres: # tenants, users, prompts, datasets, experiments
+    image: docker.io/library/postgres:17-alpine
+    environment:
+      POSTGRES_USER: klepsydra
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-klepsydra}
+      POSTGRES_DB: klepsydra
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U klepsydra"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+  clickhouse: # traces (spans)
+    image: docker.io/clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_DB: klepsydra
+      CLICKHOUSE_USER: klepsydra
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-klepsydra}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 0
+    volumes:
+      - chdata:/var/lib/clickhouse
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8123/ping || exit 1"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+  klepsydra:
+    build: .
+    environment:
+      DATABASE_URL: postgres://klepsydra:${POSTGRES_PASSWORD:-klepsydra}@postgres:5432/klepsydra
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_DB: klepsydra
+      CLICKHOUSE_USER: klepsydra
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-klepsydra}
+
+      # The address people open in the browser. Azure redirects back to <this>/auth/azure/callback.
+      # With https:// the session cookie is marked Secure.
+      KLEPSYDRA_PUBLIC_URL: ${KLEPSYDRA_PUBLIC_URL:-http://localhost:3000}
+
+      # ---- Sign-in: exactly one of password, azure, otp. The login page shows only that one. ----
+      # password and otp let people create their own account (password needs SMTP below for that);
+      # a new account sees no project until an admin adds it to one. Azure users are added by an admin.
+      KLEPSYDRA_AUTH_METHOD: ${KLEPSYDRA_AUTH_METHOD:-password}
+
+      # First admin, created at startup if missing. The password is used only when the user is first created.
+      KLEPSYDRA_ADMIN_EMAIL: ${KLEPSYDRA_ADMIN_EMAIL:?set KLEPSYDRA_ADMIN_EMAIL in .env}
+      KLEPSYDRA_ADMIN_PASSWORD: ${KLEPSYDRA_ADMIN_PASSWORD:-}
+      # Bearer token for scripts calling /admin/* (optional).
+      KLEPSYDRA_ADMIN_TOKEN: ${KLEPSYDRA_ADMIN_TOKEN:-}
+
+      # azure: Entra ID app registration. Redirect URI: <KLEPSYDRA_PUBLIC_URL>/auth/azure/callback (type Web).
+      AZURE_TENANT_ID: ${AZURE_TENANT_ID:-}          # Directory (tenant) ID, a GUID
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-}          # Application (client) ID
+      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}  # client secret value
+      AZURE_AUTHORITY: ${AZURE_AUTHORITY:-https://login.microsoftonline.com}  # other clouds: https://login.microsoftonline.us
+
+      # SMTP: required for otp; optional for password, where it turns on sign-up and password reset.
+      # Codes are 6 digits, valid 10 minutes, 5 attempts.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_TLS: ${SMTP_TLS:-starttls}   # starttls, tls or none
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}         # e.g. Klepsydra <klepsydra@example.com>
+
+      # ---- Model for experiments run from the UI and for the LLM judge (optional: without it, run them from code) ----
+      # Either any OpenAI-compatible API (OpenAI, LiteLLM, vLLM, Ollama: http://host:11434/v1) ...
+      LLM_BASE_URL: ${LLM_BASE_URL:-}          # e.g. https://api.openai.com/v1
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      # ... or Azure OpenAI (used when AZURE_OPENAI_ENDPOINT is set; the model field then names the deployment).
+      AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:-}
+      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
+      OPENAI_API_VERSION: ${OPENAI_API_VERSION:-2024-10-21}
+      LLM_DEFAULT_MODEL: ${LLM_DEFAULT_MODEL:-}  # pre-filled model / deployment name
+    ports:
+      - "${KLEPSYDRA_PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  chdata:

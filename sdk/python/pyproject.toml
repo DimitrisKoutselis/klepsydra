@@ -1,0 +1,14 @@
+[project]
+name = "klepsydra"
+license = "Apache-2.0"
+version = "0.1.0"
+description = "Tracing, prompts, datasets and experiments for LangChain / LangGraph apps, backed by a Klepsydra server"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+langchain = ["langchain-core>=0.3"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

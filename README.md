@@ -1,0 +1,183 @@
+# Klepsydra
+
+Self-hosted, multi-tenant LLM observability: traces, sessions, token cost, prompt registry, datasets and experiments.
+One Rust binary (~80 MB image, ~90 MB RAM). Traces go to ClickHouse; tenants, users, prompts and datasets to Postgres.
+
+## Run it
+
+```sh
+cp .env.example .env          # set the passwords and KLEPSYDRA_ADMIN_EMAIL / KLEPSYDRA_ADMIN_PASSWORD
+docker compose up -d --build  # UI and API on http://localhost:3000
+```
+
+Sign in as the admin, open **Admin**, create a project (one tenant) and copy its API key: it is shown once and
+only its hash is stored. Add users there and tick the projects each may see; admins see every project.
+
+## Sign-in
+
+`KLEPSYDRA_AUTH_METHOD` in `docker-compose.yml` (or `.env`) picks the one sign-in method of the deployment:
+`password`, `azure` or `otp`. The login page shows only that method. A misconfigured method stops the server at
+startup with the missing variable named.
+
+People can create their own account with `password` (when SMTP is set) and with `otp`: an emailed code proves they
+own the address. **A new account sees no project until an admin adds it to one** under Admin, so signing up grants
+nothing by itself. With `azure`, an admin adds each user.
+
+| Method | Settings | Notes |
+|---|---|---|
+| `password` | none; SMTP optional | argon2id hashes; 10 failures per email lock it for 15 minutes. With SMTP set, "Create one or reset it" on the login page emails a code, then sets the password: that is both sign-up and password reset. Without SMTP, admins add users and set passwords. |
+| `azure` | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `KLEPSYDRA_PUBLIC_URL` | Microsoft Entra ID, OIDC code flow with PKCE. The user's email (or UPN) must match a Klepsydra user. |
+| `otp` | `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM` | 6-digit code by email, valid 10 minutes, 5 attempts, at most one per minute. The first code creates the account. |
+
+Azure setup: in Entra ID, **App registrations → New registration**, single tenant. Add a **Web** redirect URI
+`<KLEPSYDRA_PUBLIC_URL>/auth/azure/callback`, create a client secret, and copy the Directory (tenant) ID,
+Application (client) ID and secret value into the three variables. `AZURE_TENANT_ID` must be the GUID: a
+multi-tenant authority (`common`, `organizations`) would let any tenant claim any email, so it is refused.
+Other clouds: set `AZURE_AUTHORITY` (e.g. `https://login.microsoftonline.us`).
+
+Serve Klepsydra over HTTPS in production and set `KLEPSYDRA_PUBLIC_URL` to the https address: cookies are then
+marked `Secure`. Scripts can still call `/admin/*` with `Authorization: Bearer $KLEPSYDRA_ADMIN_TOKEN`:
+
+```sh
+curl -X POST localhost:3000/admin/projects -H "Authorization: Bearer $KLEPSYDRA_ADMIN_TOKEN" \
+     -H "Content-Type: application/json" -d '{"name": "my-app"}'
+# {"project_id": "...", "name": "my-app", "api_key": "ak_..."}
+```
+
+## Use it from LangChain / LangGraph
+
+```sh
+pip install ./sdk/python
+export KLEPSYDRA_HOST=http://localhost:3000 KLEPSYDRA_API_KEY=ak_...
+```
+
+```python
+import klepsydra
+klepsydra.init()   # from here on every LangChain / LangGraph run is traced: no callbacks to pass
+
+graph.invoke(state, config={"configurable": {"thread_id": "chat-42"}})   # thread_id becomes the session
+
+@klepsydra.observe                       # trace your own functions; LangChain runs inside nest under them
+def handle(question): ...
+
+with klepsydra.session("chat-42", user_id="u1"):   # or set the session explicitly
+    handle("hi")
+```
+
+Tokens come from the provider's usage report on each LLM response. Cost = tokens × the price of the
+longest matching model prefix (`gpt-4o-mini-2024-07-18` matches `gpt-4o-mini`). A few OpenAI and Anthropic
+prices are seeded; set your own (e.g. Azure deployment names) per project:
+
+```sh
+curl -X POST localhost:3000/v1/models -H "Authorization: Bearer ak_..." -H "Content-Type: application/json" \
+     -d '{"model": "my-azure-gpt4o", "input_per_mtok": 2.5, "output_per_mtok": 10}'
+```
+
+### Prompts: one source of truth
+
+```python
+klepsydra.create_prompt("qa", [{"role": "system", "content": "Answer in {{lang}}."},
+                            {"role": "user", "content": "{{question}}"}], labels=["production"])
+
+p = klepsydra.get_prompt("qa", label="production")     # cached 60 s; serves the cached copy if the server is down
+chain = p.to_langchain() | llm                        # or p.compile(lang="Greek", question="...")
+```
+
+Each `create_prompt` makes a new immutable version. A label sits on one version at a time; promote with
+`POST /v1/prompts/qa/labels {"version": 3, "labels": ["production"]}`.
+
+System prompts are also captured automatically from traces, with no code: every model call whose input has a system
+message saves it to the registry. The prompt is named after the LangGraph node (or `metadata={"klepsydra_prompt": "name"}`,
+else the span name), and a new version is added only when the text changes. Text that is already in any prompt of
+the project, such as one fetched with `get_prompt`, adds nothing. Keep variable content (the user's question, retrieved
+documents) in the user message: a system prompt that changes on every call adds a version on every call.
+
+### Datasets and experiments
+
+```python
+klepsydra.create_dataset("capitals", [{"input": "France", "expected_output": "Paris"}])
+
+def polite(input, output, expected):         # your own evaluator: number, bool, or {"metric": number}
+    return "please" in output.lower()
+
+summary = klepsydra.run_experiment("capitals", task=lambda q: graph.invoke({"question": q})["answer"],
+                                evaluators=[klepsydra.exact_match, klepsydra.contains, klepsydra.llm_judge("Is it correct?"), polite],
+                                name="prompt-v3")
+# {"items": 1, "avg_scores": {"exact_match": 1.0, "contains": 1.0, "llm_judge": 1.0, ...}, "cost": 0.0004, ...}
+```
+
+Built-in evaluators: `exact_match` (equal, surrounding whitespace ignored), `contains` (output contains the expected
+output, ignoring case) and `llm_judge(criteria, model)` (the server's model grades 0 to 1). The first two skip items
+with no expected output.
+
+**From the UI, no code:** upload a dataset on the Datasets page (CSV with an `input` column, or several columns that
+become an object input, plus an optional `expected_output` column; or JSON / JSONL of `{"input", "expected_output"}`).
+On the dataset, **Run an experiment** runs a prompt version from Prompts over every item: the item's input fills the
+prompt's `{{variables}}` (by key for an object input; a plain input fills a single variable). Tick exact match,
+contains and/or LLM as a judge, with your own judging criteria. The run works in the background and the page fills in as
+items finish. This needs a model on the server: set `LLM_BASE_URL` (any OpenAI-compatible API) or
+`AZURE_OPENAI_ENDPOINT` in `docker-compose.yml`.
+
+Every item is traced, the judge's reasoning included, so each experiment row links to its full trace. Runs of one
+dataset sit side by side with their mean scores, cost and latency.
+
+## API
+
+All `/v1` calls take `Authorization: Bearer <project api key>` and only ever see that project's data.
+The UI calls the same endpoints with its session cookie plus an `X-Klepsydra-Project` header, checked against the
+user's projects.
+
+| Method | Path | |
+|---|---|---|
+| POST | `/v1/ingest` | `{"spans": [...]}`: batch upsert by span id |
+| GET | `/v1/traces?session_id=&limit=&offset=` | root spans with summed tokens, cost and `latency_s`. Filters: `q` (text in name, input, output, user, session), `status=ok\|error`, `since_h`, `min_latency`, `min_cost`. Sort: `sort=name\|session\|spans\|tokens\|cost\|latency\|start_time`, `dir=asc\|desc` (default newest first) |
+| GET | `/v1/traces/{trace_id}` | all spans of a trace |
+| GET | `/v1/sessions` | sessions with trace count, tokens, cost. Filters: `q` (session id), `since_h` (last activity), `min_cost`. Sort: `sort=session\|traces\|tokens\|cost\|duration\|first\|last`, `dir` (default latest activity first) |
+| GET, POST | `/v1/prompts` | list / create a version |
+| GET | `/v1/prompts/{name}?label=&version=` | one version (default: latest) |
+| GET | `/v1/prompts/{name}/versions` | all versions |
+| POST | `/v1/prompts/{name}/labels` | move labels to a version |
+| GET, POST | `/v1/datasets` | list / create |
+| GET | `/v1/datasets/{name}` | dataset with items |
+| POST | `/v1/datasets/{name}/items` | `{"items": [{"input", "expected_output", "metadata"}]}` |
+| GET, POST | `/v1/datasets/{name}/runs` | experiment runs with mean scores, cost, latency / create a run |
+| GET | `/v1/runs/{id}` | run items with outputs and scores |
+| POST | `/v1/runs/{id}/items` | `{"item_id", "trace_id", "output", "scores": {"name": number}}` |
+| GET, POST | `/v1/models` | model prices (USD per 1M tokens) |
+
+A span: `id`, `trace_id`, `name`, `start_time` required; `parent_id`, `session_id`, `user_id`, `kind`
+(span, chain, generation, tool, retriever), `model`, `input`, `output`, `metadata`, `error`, `end_time`,
+`input_tokens`, `output_tokens`, `cost` optional. Any language can send them.
+
+## Test
+
+```sh
+KLEPSYDRA_HOST=http://127.0.0.1:3000 KLEPSYDRA_ADMIN_TOKEN=... python tests/e2e_test.py   # needs langgraph installed
+```
+
+`tests/auth_test.py` tests the method the server runs, so run it once per `KLEPSYDRA_AUTH_METHOD`
+(`password`, `otp`, `azure`). Start the server with SMTP pointing at [Mailpit](https://mailpit.axllent.org) (`SMTP_TLS=none`, port 1025), and `AZURE_AUTHORITY` pointing at
+`tests/mock_azure.py`, which plays the Entra token endpoint. Then:
+
+```sh
+KLEPSYDRA_HOST=... KLEPSYDRA_ADMIN_TOKEN=... KLEPSYDRA_ADMIN_EMAIL=... KLEPSYDRA_ADMIN_PASSWORD=... \
+AZURE_TENANT_ID=<the GUID the server uses> MAILPIT=http://127.0.0.1:8025 python tests/auth_test.py
+```
+
+The e2e test also checks experiments run by the server when the server has a model: point `LLM_BASE_URL` at
+`tests/mock_llm.py`, a fake OpenAI-compatible endpoint that answers predictably.
+
+On Windows with Podman, use `127.0.0.1`, not `localhost`: connections to `::1` can hang.
+
+## Known limits
+
+- Prices apply at ingest; changing a price does not recompute stored costs.
+- Session and run aggregates are computed on read (`FINAL` in ClickHouse); add rollups at very large scale.
+- The ClickHouse table is created at startup with `CREATE TABLE IF NOT EXISTS`; schema changes will need migrations.
+- API keys cannot be revoked yet (the server caches them in memory).
+- Users cannot change their own password; an admin sets it.
+- `run_experiment` takes a sync task; wrap async graphs with `asyncio.run`.
+
+## Licence
+
+Apache-2.0. See [LICENSE](LICENSE).

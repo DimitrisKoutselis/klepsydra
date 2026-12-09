@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Klepsydra</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22-6 0 92 100%22%3E%3Cstyle%3E.o%7Bstroke:%231d2470%7D.d%7Bfill:%231a8cff%7D.l%7Bfill:%238fd3ff%7D%40media %28prefers-color-scheme:dark%29%7B.o%7Bstroke:%23e6edf3%7D.d%7Bfill:%23388bfd%7D.l%7Bfill:%23a5d6ff%7D%7D%3C/style%3E%3Cpath class=%22l%22 d=%22M23.6 27C30 29.5 34.5 25 40 24.2L40 47Z%22/%3E%3Cpath class=%22d%22 d=%22M40 24.2C46 23.4 51.5 24 56.4 26.4L40 47Z%22/%3E%3Cpath class=%22d%22 d=%22M24.4 73C27 75.6 32 76.3 40 76.6V94H8Z%22/%3E%3Cpath class=%22l%22 d=%22M55.6 73C53 75.6 48 76.3 40 76.6V94H72Z%22/%3E%3Cpath class=%22o%22 d=%22M8 6H72L40 47ZM40 53L72 94H8Z%22 fill=%22none%22 stroke-width=%227%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+<style>
+  :root {
+    --ground: #0d1117; --panel: #151a22; --elev: #1b212b; --hover: #20262f;
+    --seam: #262c36; --seam-2: #333a45;
+    --text: #e6edf3; --soft: #c9d1d9; --muted: #8b949e;
+    --blue: #79c0ff; --purple: #d2a8ff; --green: #56d364; --amber: #e3b341; --red: #ff7b72;
+    --primary: #1f6feb; --primary-2: #388bfd;
+    --sans: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+    --ease: cubic-bezier(.16, 1, .3, 1);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.5 var(--sans); background: var(--ground); color: var(--text); -webkit-font-smoothing: antialiased; caret-color: var(--blue); }
+  ::selection { background: rgba(56, 139, 253, .35); color: #fff; }
+  * { scrollbar-width: thin; scrollbar-color: var(--seam-2) transparent; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb { background: var(--seam-2); border: 3px solid transparent; background-clip: padding-box; border-radius: 10px; }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 4px; }
+  a { color: var(--blue); text-decoration: none; text-underline-offset: 3px; }
+  a:hover { text-decoration: underline; }
+  svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .mono, code, pre, .num { font-family: var(--mono); }
+  .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; font-size: 12.5px; }
+  .muted { color: var(--muted); }
+
+  /* ---------- shell ---------- */
+  .shell { display: grid; grid-template-columns: 232px 1fr; height: 100vh; }
+  .rail { display: flex; flex-direction: column; gap: 18px; padding: 16px 12px; border-right: 1px solid var(--seam); background: var(--ground); min-height: 0; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px; color: var(--text); font-weight: 600; font-size: 15px; letter-spacing: .01em; }
+  .brand:hover { text-decoration: none; }
+  .brand svg { width: 22px; height: 22px; color: var(--blue); }
+  .rail .field { padding: 0 4px; }
+  .rail nav { display: grid; gap: 2px; }
+  .rail nav a { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px; color: var(--soft); }
+  .rail nav a:hover { background: var(--panel); text-decoration: none; color: var(--text); }
+  .rail nav a[aria-current=page] { background: var(--elev); color: var(--text); box-shadow: inset 0 0 0 1px var(--seam); }
+  .rail nav a[aria-current=page] svg { color: var(--blue); }
+  .rail-foot { margin-top: auto; border-top: 1px solid var(--seam); padding: 14px 4px 0; display: grid; gap: 10px; }
+  .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .avatar { width: 30px; height: 30px; border-radius: 6px; display: grid; place-items: center; background: var(--elev); border: 1px solid var(--seam); font: 600 11px var(--mono); color: var(--soft); flex: none; }
+  .who-text { min-width: 0; }
+  .who-email { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who-role { font-size: 11.5px; color: var(--muted); }
+  #app { overflow: auto; min-width: 0; outline: none; }
+  .page { padding: 22px 28px 48px; max-width: 1680px; }
+
+  /* ---------- type & heads ---------- */
+  .page-head { display: flex; align-items: flex-end; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
+  .page-head h1 { margin: 0; font-size: 21px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; }
+  .crumbs { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  .crumbs a { color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+  .crumbs a:hover { color: var(--text); }
+  .page-head .actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .label { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+
+  /* ---------- panels ---------- */
+  .panel { background: var(--panel); border: 1px solid var(--seam); border-radius: 8px; min-width: 0; }
+  .panel + .panel { margin-top: 16px; }
+  .panel-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--seam); min-height: 44px; }
+  .panel-head h2 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .panel-head .end { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .panel-body { padding: 14px; }
+
+  /* ---------- controls ---------- */
+  .btn { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--seam-2); background: var(--elev); color: var(--text); font: 500 13px var(--sans); cursor: pointer; white-space: nowrap; text-decoration: none; transition: border-color .15s, background .15s; }
+  .btn:hover { border-color: #4a525e; background: var(--hover); text-decoration: none; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn.primary { background: var(--primary); border-color: var(--primary-2); color: #fff; }
+  .btn.primary:hover { background: #2a7af0; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--soft); }
+  .btn.ghost:hover { background: var(--elev); border-color: var(--seam); }
+  .btn.danger { background: transparent; border: 1px dashed rgba(255, 123, 114, .7); color: var(--red); }
+  .btn.danger:hover { background: rgba(255, 123, 114, .08); border-style: solid; }
+  .btn.sm { height: 26px; padding: 0 9px; font-size: 12px; }
+  .btn.block { width: 100%; justify-content: center; height: 36px; }
+  .btn.icon { width: 26px; padding: 0; justify-content: center; }
+  input, select { height: 32px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--seam-2); background: var(--ground); color: var(--text); font: 13px var(--sans); min-width: 0; }
+  input::placeholder { color: #7d8590; }
+  textarea { padding: 8px 10px; border-radius: 6px; border: 1px solid var(--seam-2); background: var(--ground); color: var(--text); font: 13px/1.5 var(--sans); resize: vertical; min-height: 64px; width: 100%; }
+  textarea:focus { outline: none; border-color: var(--primary-2); box-shadow: 0 0 0 3px rgba(56, 139, 253, .25); }
+  .exp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .exp-grid select, .exp-grid input:not([type=checkbox]) { width: 100%; }
+  input[type=file] { height: auto; padding: 5px; }
+  input[type=file]::file-selector-button { margin-right: 10px; height: 24px; padding: 0 10px; border-radius: 4px; border: 1px solid var(--seam-2); background: var(--elev); color: var(--text); font: 500 12px var(--sans); cursor: pointer; }
+  input[type=file]::file-selector-button:hover { background: var(--hover); }
+  input:hover, select:hover { border-color: #4a525e; }
+  input:focus, select:focus { outline: none; border-color: var(--primary-2); box-shadow: 0 0 0 3px rgba(56, 139, 253, .25); }
+  input[type=checkbox] { height: 15px; width: 15px; accent-color: var(--primary-2); margin: 0; vertical-align: -2px; }
+  select { padding-right: 28px; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: right 13px top 14px, right 9px top 14px; background-size: 4px 4px; background-repeat: no-repeat; }
+  .field { display: grid; gap: 6px; }
+  .field > span { font-size: 12px; color: var(--muted); }
+  .form-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+  .check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--soft); white-space: nowrap; cursor: pointer; }
+  /* multi-select: a select-looking trigger that opens a searchable checklist */
+  .ms { position: relative; min-width: 180px; }
+  .ms > summary { list-style: none; display: flex; align-items: center; height: 32px; padding: 0 28px 0 10px; border-radius: 6px; border: 1px solid var(--seam-2); background: linear-gradient(45deg, transparent 50%, var(--muted) 50%) no-repeat right 13px top 14px / 4px 4px, linear-gradient(135deg, var(--muted) 50%, transparent 50%) no-repeat right 9px top 14px / 4px 4px, var(--ground); color: var(--text); font-size: 13px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ms > summary::-webkit-details-marker { display: none; }
+  .ms > summary:hover { border-color: #4a525e; }
+  .ms[open] > summary { border-color: var(--primary-2); box-shadow: 0 0 0 3px rgba(56, 139, 253, .25); }
+  .ms-val { overflow: hidden; text-overflow: ellipsis; }
+  .ms-val.none { color: #7d8590; }
+  .ms-pop { position: fixed; z-index: 50; min-width: 220px; max-width: 340px; background: var(--elev); border: 1px solid var(--seam-2); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); padding: 6px; display: grid; gap: 4px; }
+  .ms-pop input.ms-search { width: 100%; height: 30px; }
+  .ms-list { max-height: 240px; overflow-y: auto; display: grid; }
+  .ms-opt { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 4px; font-size: 13px; color: var(--text); cursor: pointer; }
+  .ms-opt:hover, .ms-opt:focus-within { background: var(--hover); }
+  .ms-opt[hidden], .ms-empty[hidden] { display: none; }
+  .ms-empty { padding: 6px 8px; font-size: 12.5px; color: var(--muted); }
+
+  /* ---------- tags & status ---------- */
+  .tag { display: inline-flex; align-items: center; gap: 5px; font: 500 11px/18px var(--mono); padding: 0 6px; border-radius: 4px; color: var(--c, var(--soft)); background: color-mix(in srgb, var(--c, var(--soft)) 12%, transparent); white-space: nowrap; }
+  .k-chain { --c: var(--blue); } .k-agent { --c: var(--blue); } .k-generation { --c: var(--purple); }
+  .k-tool { --c: var(--green); } .k-retriever { --c: var(--amber); } .k-span { --c: var(--soft); } .k-error { --c: var(--red); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; display: inline-block; }
+  .dot.err { background: var(--red); }
+  .status { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; }
+  .status.err { color: var(--red); }
+
+  /* ---------- tables ---------- */
+  .table-wrap { overflow: auto; }
+  table.grid { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.grid th { position: sticky; top: 0; z-index: 1; background: var(--panel); text-align: left; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 9px 14px; border-bottom: 1px solid var(--seam); white-space: nowrap; }
+  table.grid th.num { text-align: right; font-family: var(--sans); font-size: 11px; }
+  th a.sort { display: inline-flex; align-items: center; gap: 4px; color: inherit; text-decoration: none; }
+  th a.sort:hover, th a.sort.on { color: var(--text); }
+  th a.sort .arr { font-size: 11px; opacity: .35; }
+  th a.sort.on .arr { opacity: 1; color: var(--blue); }
+  th a.sort:hover .arr { opacity: .8; }
+  .filters { flex-wrap: wrap; gap: 8px; padding: 10px 14px; }
+  .filters .f-search { flex: 1 1 240px; max-width: 360px; }
+  .filters .f-num { width: 130px; }
+  .filters .f-cols { gap: 8px; }
+  .filters .f-cols > .muted { font-size: 12px; }
+  .filters .ms { min-width: 170px; }
+  table.grid td { padding: 8px 14px; border-bottom: 1px solid var(--seam); vertical-align: middle; }
+  table.grid tr:last-child td { border-bottom: 0; }
+  table.grid tbody tr[data-href] { cursor: pointer; }
+  table.grid tbody tr:hover { background: var(--elev); }
+  td a.primary-link { color: var(--text); font-weight: 500; }
+  tr.visited td a.primary-link { color: var(--soft); font-weight: 400; }
+  td.clip { max-width: 0; width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); font: 12.5px var(--mono); }
+  td.id { font: 12.5px var(--mono); color: var(--soft); white-space: nowrap; }
+  .more { display: flex; justify-content: center; padding: 12px; border-top: 1px solid var(--seam); }
+
+  /* ---------- empty / loading / callouts ---------- */
+  .empty { padding: 36px 24px; text-align: center; color: var(--muted); }
+  .empty h3 { margin: 0 0 6px; font-size: 15px; color: var(--text); font-weight: 600; }
+  .empty p { margin: 0 auto; max-width: 52ch; }
+  .onboard { text-align: left; max-width: 640px; margin: 18px auto 0; }
+  .loading { padding: 40px 28px; color: var(--muted); display: flex; gap: 10px; align-items: center; }
+  /* the loader is the logo animating (brand/klepsydra-loader.svg); it honours prefers-reduced-motion itself */
+  .loading::before, .spin { content: ""; flex: none; display: inline-block; background: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%22-30 -8 140 116%22 role=%22img%22 aria-label=%22Loading%22%3E%3Cstyle%3E.o%7Bfill:none%3Bstroke:%23e6edf3%3Bstroke-width:3%3Bstroke-linejoin:round%7D.d%7Bfill:%23388bfd%7D.l%7Bfill:%23a5d6ff%7D.p%7Btransform-box:view-box%3Btransform-origin:0 0%3Banimation:k 4s ease-in-out infinite%7D.p .ap%7Banimation:ap 4s infinite%7D.p .bw%7Banimation:bw 4s infinite%7D.a%7Btransform:translate(40px,26.5px)%7D.a .bw%7Bopacity:0%7D.b%7Btransform:translate(40px,73.5px) rotate(180deg)%7D.b .ap%7Bopacity:0%7D.b,.b .ap,.b .bw%7Banimation-delay:-2s%7D%40keyframes k%7B0%25%7Btransform:translate(40px,26.5px) rotate(0deg)%7D10%25%7Btransform:translate(22px,50px) rotate(0deg)%7D18%25%7Btransform:translate(4px,71px) rotate(0deg)%7D26%25%7Btransform:translate(40px,73.5px) rotate(0deg)%7D38%25,50%25%7Btransform:translate(40px,73.5px) rotate(180deg)%7D60%25%7Btransform:translate(58px,50px) rotate(180deg)%7D68%25%7Btransform:translate(76px,29px) rotate(180deg)%7D76%25%7Btransform:translate(40px,26.5px) rotate(180deg)%7D88%25,100%25%7Btransform:translate(40px,26.5px) rotate(360deg)%7D%7D%40keyframes ap%7B0%25,26%25%7Bopacity:1%7D38%25,76%25%7Bopacity:0%7D88%25,100%25%7Bopacity:1%7D%7D%40keyframes bw%7B0%25,26%25%7Bopacity:0%7D38%25,76%25%7Bopacity:1%7D88%25,100%25%7Bopacity:0%7D%7D%40media (prefers-reduced-motion:reduce)%7B.p,.p g%7Banimation:none%7D%7D%3C/style%3E%3Cg class=%22p a%22%3E%3Cg class=%22ap%22%3E%3Cg transform=%22translate(-40 -26.5)%22%3E%3Cpath class=%22l%22 d=%22M23.6 27C30 29.5 34.5 25 40 24.2L40 47Z%22/%3E%3Cpath class=%22d%22 d=%22M40 24.2C46 23.4 51.5 24 56.4 26.4L40 47Z%22/%3E%3C/g%3E%3C/g%3E%3Cg class=%22bw%22%3E%3Cg transform=%22rotate(180) translate(-40 -73.5)%22%3E%3Cpath class=%22d%22 d=%22M24.4 73C27 75.6 32 76.3 40 76.6V94H8Z%22/%3E%3Cpath class=%22l%22 d=%22M55.6 73C53 75.6 48 76.3 40 76.6V94H72Z%22/%3E%3C/g%3E%3C/g%3E%3Cpath class=%22o%22 d=%22M-32 -20.5H32L0 20.5Z%22/%3E%3C/g%3E%3Cg class=%22p b%22%3E%3Cg class=%22ap%22%3E%3Cg transform=%22translate(-40 -26.5)%22%3E%3Cpath class=%22l%22 d=%22M23.6 27C30 29.5 34.5 25 40 24.2L40 47Z%22/%3E%3Cpath class=%22d%22 d=%22M40 24.2C46 23.4 51.5 24 56.4 26.4L40 47Z%22/%3E%3C/g%3E%3C/g%3E%3Cg class=%22bw%22%3E%3Cg transform=%22rotate(180) translate(-40 -73.5)%22%3E%3Cpath class=%22d%22 d=%22M24.4 73C27 75.6 32 76.3 40 76.6V94H8Z%22/%3E%3Cpath class=%22l%22 d=%22M55.6 73C53 75.6 48 76.3 40 76.6V94H72Z%22/%3E%3C/g%3E%3C/g%3E%3Cpath class=%22o%22 d=%22M-32 -20.5H32L0 20.5Z%22/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat; }
+  .loading::before { width: 34px; height: 28px; }
+  .spin { width: 18px; height: 15px; vertical-align: middle; }
+  .callout { border: 1px solid rgba(86, 211, 100, .4); background: rgba(86, 211, 100, .07); border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; }
+  .callout.err { border-color: rgba(255, 123, 114, .45); background: rgba(255, 123, 114, .07); }
+  .callout p { margin: 0 0 8px; }
+  .secret { display: flex; gap: 8px; align-items: center; }
+  .secret code { flex: 1; background: var(--ground); border: 1px solid var(--seam); border-radius: 6px; padding: 7px 10px; font-size: 12.5px; word-break: break-all; }
+
+  /* ---------- code & json ---------- */
+  pre.code { margin: 0; padding: 12px 14px; background: var(--ground); border: 1px solid var(--seam); border-radius: 6px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; color: var(--soft); max-height: 62vh; overflow: auto; }
+  .j-key { color: var(--blue); } .j-str { color: #a5d6ff; } .j-num { color: var(--purple); } .j-lit { color: var(--amber); }
+  pre.code .c { color: var(--muted); }
+
+  /* ---------- trace detail ---------- */
+  .facts { display: flex; flex-wrap: wrap; gap: 0; border: 1px solid var(--seam); border-radius: 8px; background: var(--panel); margin-bottom: 16px; }
+  .fact { flex: 1 1 auto; padding: 9px 16px; border-right: 1px solid var(--seam); min-width: 0; }
+  .fact:last-child { border-right: 0; }
+  .fact dt { font-size: 11px; color: var(--muted); letter-spacing: .04em; margin-bottom: 2px; }
+  .fact dd { margin: 0; font: 13px var(--mono); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+  .split > .panel + .panel { margin-top: 0; }
+  .sticky { position: sticky; top: 16px; }
+  .legend { display: flex; gap: 6px; flex-wrap: wrap; }
+  .axis { display: grid; grid-template-columns: minmax(0, 1fr) 72px minmax(120px, 28%) 66px; gap: 12px; padding: 6px 14px; border-bottom: 1px solid var(--seam); font: 11px var(--mono); color: var(--muted); }
+  .axis .ticks { display: flex; justify-content: space-between; }
+  .tree { padding: 6px 0; max-height: calc(100vh - 250px); overflow: auto; }
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) 72px minmax(120px, 28%) 66px; gap: 12px; align-items: center; width: 100%; padding: 0 14px; height: 30px; border: 0; background: none; color: var(--text); font: 13px var(--sans); text-align: left; cursor: pointer; }
+  .row:hover { background: var(--elev); }
+  .row[aria-selected=true] { background: rgba(56, 139, 253, .14); }
+  .row:focus-visible { outline-offset: -2px; }
+  .row .label-cell { display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; }
+  .guides { align-self: stretch; flex: none; width: calc(var(--d) * 18px); background: repeating-linear-gradient(to right, var(--seam-2) 0 1px, transparent 1px 18px); background-position: 6px 0; }
+  .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.err .name { color: var(--red); }
+  .row .kind { width: 74px; flex: none; }
+  .row .model { display: none; color: var(--muted); font: 11.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }
+  .gutter { position: relative; height: 14px; background: linear-gradient(to right, var(--seam) 1px, transparent 1px) 0 0 / 25% 100%; }
+  .bar { position: absolute; top: 3px; height: 8px; border-radius: 2px; background: var(--c, var(--soft)); min-width: 2px; transform-origin: left center; }
+  .row[aria-selected=true] .bar { box-shadow: 0 0 0 1px var(--ground), 0 0 0 2px var(--c); }
+  .replay .bar { animation: grow .7s var(--ease) both; animation-delay: var(--delay, 0ms); }
+  @keyframes grow { from { transform: scaleX(0); opacity: .4; } to { transform: scaleX(1); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .replay .bar { animation: none; } }
+  @media (min-width: 1600px) { .row .model { display: block; } }
+  .tree:focus-visible { outline: none; }
+  .tree:focus-visible .row[aria-selected=true] { box-shadow: inset 0 0 0 1px var(--blue); }
+  .row .tok, .axis .tok { text-align: right; white-space: nowrap; color: var(--muted); font: 11.5px var(--mono); font-variant-numeric: tabular-nums; }
+  .unpriced { color: var(--muted); font-style: italic; cursor: help; }
+  .row .dur { font: 12px var(--mono); color: var(--soft); text-align: right; font-variant-numeric: tabular-nums; }
+  .inspector .panel-head { flex-wrap: wrap; }
+  .panel-head .insp-title { font-size: 15px; font-weight: 600; color: var(--text); text-transform: none; letter-spacing: 0; margin: 0; }
+  .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--seam); }
+  .metrics div { padding: 9px 14px; border-right: 1px solid var(--seam); }
+  .metrics div:last-child { border-right: 0; }
+  .metrics dt { font-size: 11px; color: var(--muted); }
+  .metrics dd { margin: 0; font: 13px var(--mono); font-variant-numeric: tabular-nums; }
+  .tabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--seam); }
+  .tabs button { border: 0; background: none; color: var(--muted); font: 500 13px var(--sans); padding: 10px 10px 9px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--blue); }
+  .tabs .end { margin-left: auto; display: flex; align-items: center; }
+  .tab-body { padding: 14px; display: grid; gap: 10px; }
+  .msg { border: 1px solid var(--seam); border-radius: 6px; background: var(--ground); }
+  .msg-head { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--seam); }
+  .msg-body { padding: 10px 12px; white-space: pre-wrap; word-break: break-word; font-size: 13.5px; line-height: 1.6; color: var(--soft); max-height: 46vh; overflow: auto; }
+  .r-system { --c: var(--amber); } .r-user { --c: var(--blue); } .r-assistant { --c: var(--purple); } .r-tool { --c: var(--green); }
+  mark.var { background: rgba(227, 179, 65, .14); color: var(--amber); border-radius: 3px; padding: 0 2px; font-family: var(--mono); font-size: .92em; }
+
+  /* ---------- prompts ---------- */
+  .versions { list-style: none; margin: 0; padding: 6px; }
+  .versions a { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 6px; color: var(--soft); }
+  .versions a:hover { background: var(--elev); text-decoration: none; }
+  .versions a[aria-current=true] { background: var(--elev); color: var(--text); box-shadow: inset 0 0 0 1px var(--seam); }
+  .versions .when { margin-left: auto; font-size: 12px; color: var(--muted); }
+  .split.narrow { grid-template-columns: 260px minmax(0, 1fr); }
+
+  /* ---------- experiments ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi { background: var(--panel); border: 1px solid var(--seam); border-radius: 8px; padding: 12px 14px; display: grid; gap: 4px; align-content: start; min-width: 0; }
+  .kpi-k { font-size: 12px; color: var(--muted); }
+  .kpi-v { font: 600 22px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+  .kpi-of { font-size: 14px; color: var(--muted); font-weight: 400; }
+  .kpi-s, .kpi-d { font-size: 12px; color: var(--soft); }
+  .kpi-bar { margin: 4px 0 2px; }
+  .sbar { display: inline-flex; align-items: center; gap: 8px; }
+  .sbar-track { display: block; position: relative; width: 72px; height: 6px; border-radius: 3px; background: var(--seam); overflow: hidden; }
+  .kpi .sbar-track { width: 100%; }
+  .sbar-fill { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--blue); }
+  .sbar-v { font: 12.5px var(--mono); font-variant-numeric: tabular-nums; min-width: 32px; }
+  td.score-cell { white-space: nowrap; }
+  td.run-cell { min-width: 200px; max-width: 300px; }
+  td.run-cell .primary-link, .run-meta { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .run-meta { font: 11.5px var(--mono); color: var(--muted); margin-top: 2px; }
+  td.score-cell .sbar-track { width: 56px; }
+  .pos { color: var(--green); white-space: nowrap; }
+  .neg { color: var(--red); }
+  .small { font-size: 11.5px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { display: inline-flex; gap: 6px; align-items: center; height: 26px; padding: 0 10px; border: 1px solid var(--seam-2); border-radius: 13px; color: var(--soft); font-size: 12.5px; }
+  .chip:hover { background: var(--elev); text-decoration: none; }
+  .chip[aria-current=true] { background: var(--elev); color: var(--text); border-color: var(--blue); }
+
+  /* ---------- admin ---------- */
+  .user-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+  .user-actions .btn.danger { margin-left: 18px; }
+  .pw-row td { background: var(--ground); }
+
+  /* ---------- sign-in ---------- */
+  .signin { min-height: 100vh; display: grid; place-items: center; padding: 32px 16px; background: var(--ground); }
+  .signin-card { width: 100%; max-width: 380px; }
+  .signin-mark { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 17px; margin-bottom: 26px; }
+  .signin-mark svg { width: 28px; height: 28px; color: var(--blue); }
+  .signin h1 { font-size: 22px; margin: 0 0 4px; font-weight: 600; letter-spacing: -.01em; }
+  .signin .panel { padding: 20px; margin-top: 20px; }
+  .signin form { display: grid; gap: 12px; }
+  .or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; margin: 18px 0; }
+  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--seam); }
+  .ms svg { width: 15px; height: 15px; }
+  .form-msg { font-size: 13px; min-height: 0; margin: 0; }
+  .form-msg.err { color: var(--red); }
+  .form-msg.ok { color: var(--green); }
+  .signin-foot { margin-top: 18px; font-size: 12px; color: var(--muted); text-align: center; }
+
+  /* ---------- toast ---------- */
+  #toast { position: fixed; right: 20px; bottom: 20px; display: grid; gap: 8px; z-index: 10; }
+  .toast { background: var(--elev); border: 1px solid var(--seam-2); border-radius: 8px; padding: 10px 14px; font-size: 13px; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); animation: rise .35s var(--ease); max-width: 380px; }
+  .toast.err { border-color: rgba(255, 123, 114, .55); }
+  @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
+
+  @media (max-width: 1100px) {
+    .split, .split.narrow { grid-template-columns: minmax(0, 1fr); }
+    .sticky { position: static; }
+    .tree { max-height: none; }
+  }
+  @media (max-width: 760px) {
+    .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; height: auto; min-height: 100vh; }
+    .rail { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--seam); }
+    .rail nav { display: flex; overflow-x: auto; order: 3; width: 100%; min-width: 0; }
+    .rail nav a { padding: 6px 10px; }
+    .rail .field { order: 2; flex: 1; padding: 0; }
+    .rail .field > span { display: none; }
+    .rail-foot { margin: 0; border: 0; padding: 0; order: 2; display: flex; }
+    .rail-foot .who-text { display: none; }
+    #app { overflow: visible; }
+    .page { padding: 16px 14px 40px; }
+    .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .fact { border-bottom: 1px solid var(--seam); }
+    .fact:nth-child(2n) { border-right: 0; }
+    .fact:nth-last-child(-n+2) { border-bottom: 0; }
+    .row .name { color: var(--c); }
+    .row .tok, .axis .tok { display: none; } /* 390px has no room for a 4th column; the inspector shows tokens */
+    #logout .lbl { display: none; }
+    .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .metrics div:nth-child(2n) { border-right: 0; }
+    .row, .axis { grid-template-columns: minmax(0, 1fr) 84px 62px; }
+    .row .kind, .row .model { display: none; }
+    .axis .ticks span:nth-child(2) { display: none; }
+    td.clip { width: auto; max-width: 160px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mark" viewBox="0 0 80 100"><path d="M23.6 27C30 29.5 34.5 25 40 24.2L40 47Z" fill="#a5d6ff" stroke="none"/><path d="M40 24.2C46 23.4 51.5 24 56.4 26.4L40 47Z" fill="#388bfd" stroke="none"/><path d="M24.4 73C27 75.6 32 76.3 40 76.6V94H8Z" fill="#388bfd" stroke="none"/><path d="M55.6 73C53 75.6 48 76.3 40 76.6V94H72Z" fill="#a5d6ff" stroke="none"/><path d="M8 6H72L40 47ZM40 53L72 94H8Z" stroke="#e6edf3" stroke-width="5"/></symbol>
+  <symbol id="i-traces" viewBox="0 0 24 24"><path d="M4 6h9M8 12h11M6 18h7"/></symbol>
+  <symbol id="i-sessions" viewBox="0 0 24 24"><path d="M4 5h12v8H9l-4 3v-3H4zM16 9h4v8h-1v3l-3-3h-5v-1"/></symbol>
+  <symbol id="i-prompts" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/></symbol>
+  <symbol id="i-datasets" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></symbol>
+  <symbol id="i-experiments" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5.5 9.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7.5 15h9"/></symbol>
+  <symbol id="i-admin" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
+</svg>
+
+<div id="shell" class="shell" hidden>
+  <aside class="rail">
+    <a class="brand" href="#traces"><svg class="i"><use href="#i-mark"/></svg>Klepsydra</a>
+    <label class="field"><span>Project</span><select id="project" aria-label="Project"></select></label>
+    <nav aria-label="Main">
+      <a href="#traces" data-tab="traces"><svg class="i"><use href="#i-traces"/></svg>Traces</a>
+      <a href="#sessions" data-tab="sessions"><svg class="i"><use href="#i-sessions"/></svg>Sessions</a>
+      <a href="#prompts" data-tab="prompts"><svg class="i"><use href="#i-prompts"/></svg>Prompts</a>
+      <a href="#datasets" data-tab="datasets"><svg class="i"><use href="#i-datasets"/></svg>Datasets</a>
+      <a href="#experiments" data-tab="experiments"><svg class="i"><use href="#i-experiments"/></svg>Experiments</a>
+      <a href="#admin" data-tab="admin" hidden><svg class="i"><use href="#i-admin"/></svg>Admin</a>
+    </nav>
+    <div class="rail-foot">
+      <div class="who"><span class="avatar" id="avatar"></span><div class="who-text"><div class="who-email" id="email"></div><div class="who-role" id="role"></div></div></div>
+      <button class="btn ghost sm" id="logout" aria-label="Sign out"><svg class="i"><use href="#i-out"/></svg><span class="lbl">Sign out</span></button>
+    </div>
+  </aside>
+  <main id="app" tabindex="-1"></main>
+</div>
+<div id="signin" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const icon = (id) => `<svg class="i" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+const nf = new Intl.NumberFormat('en-US');
+const DASH = '<span class="muted">—</span>';
+const fmtTok = (n) => n == null ? DASH : nf.format(n);
+// Tokens recorded but no price for the model: say so, instead of a dash that reads like zero.
+const costOf = (c, tokens, model) => c == null && tokens ? `<span class="unpriced" title="No price set for ${esc(model || 'this model')}. Add one with POST /v1/models.">unpriced</span>` : fmtCost(c);
+const fmtCost = (c) => c == null ? DASH : c === 0 ? '$0' : '$' + (c < 0.01 ? Number(c.toPrecision(2)) : c.toFixed(c < 1 ? 4 : 2));
+const durMs = (a, b) => a && b ? new Date(b) - new Date(a) : null;
+function fmtMs(ms) {
+  if (ms == null) return DASH;
+  if (ms < 1000) return Math.round(ms) + ' ms';
+  if (ms < 60000) return (ms / 1000).toFixed(2) + ' s';
+  return Math.floor(ms / 60000) + 'm ' + Math.round((ms % 60000) / 1000) + 's';
+}
+function fmtWhen(t) {
+  if (!t) return DASH;
+  const d = new Date(t), s = (Date.now() - d) / 1000;
+  const rel = s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago'
+    : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return `<time datetime="${esc(t)}" title="${esc(d.toLocaleString())}">${rel}</time>`;
+}
+const preview = (v) => esc(typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v)).slice(0, 240);
+const kindTag = (k) => `<span class="tag k-${esc(k || 'span')}">${esc(k || 'span')}</span>`;
+
+let me = null;      // the signed-in user, from /auth/me
+let flash = null;   // a new API key, shown once and never put in the URL
+let rawJSON = false;
+
+function toast(text, isErr) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (isErr ? ' err' : '');
+  el.textContent = text;
+  $('#toast').append(el);
+  setTimeout(() => el.remove(), 4200);
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copied to clipboard'); } catch { toast('Copy failed: select the text instead', true); }
+}
+
+class AuthError extends Error {}
+async function api(path, method = 'GET', body) {
+  const headers = { 'X-Klepsydra-Project': localStorage.getItem('klepsydra_project') || '' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && !path.startsWith('/auth/')) throw new AuthError('not signed in');
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+const formData = (form) => Object.fromEntries(new FormData(form));
+let refocus = null; // id of a filter input to give focus back to after a re-render
+const render = (html) => {
+  $('#app').innerHTML = `<div class="page">${html}</div>`; msSync();
+  const el = refocus && $('#' + refocus); refocus = null;
+  if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch {} }
+};
+
+// `sort`: { by, dir, link(key, dir) } makes headers of columns with a `sort` key clickable.
+// `hide`: a Set of column `key`s to leave out (columns without a key always show).
+function table({ cols, rows, href, empty, rowClass, sort, hide }) {
+  if (!rows.length) return `<div class="empty">${empty}</div>`;
+  if (hide) cols = cols.filter(c => !c.key || !hide.has(c.key));
+  const th = (c) => {
+    if (!sort || !c.sort) return `<th scope="col" class="${c.cls || ''}">${c.h}</th>`;
+    const on = sort.by === c.sort, next = on ? (sort.dir === 'asc' ? 'desc' : 'asc') : (c.cls || '').includes('num') ? 'desc' : 'asc';
+    return `<th scope="col" class="${c.cls || ''}" aria-sort="${on ? sort.dir + 'ending' : 'none'}"><a class="sort${on ? ' on' : ''}" href="${sort.link(c.sort, next)}" title="Sort by ${esc(c.h)}">${c.h}<span class="arr" aria-hidden="true">${on ? (sort.dir === 'asc' ? '↑' : '↓') : '↕'}</span></a></th>`;
+  };
+  const head = cols.map(th).join('');
+  const body = rows.map(r => `<tr${href ? ` data-href="${esc(href(r))}"` : ''} class="${rowClass ? rowClass(r) : ''}">${
+    cols.map(c => `<td class="${c.cls || ''}">${c.v(r)}</td>`).join('')}</tr>`).join('');
+  return `<div class="table-wrap"><table class="grid"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+}
+// List pages keep filters and sort in the hash, so links, back and refresh all keep them.
+const LIST_KEYS = ['session', 'q', 'status', 'since', 'minlat', 'mincost', 'sort', 'dir'];
+const listLink = (view, q, patch = {}) => {
+  const s = { ...q, ...patch };
+  return '#' + view + LIST_KEYS.filter(k => s[k]).map(k => `&${k}=${encodeURIComponent(s[k])}`).join('');
+};
+function listApi(q) {
+  const p = {};
+  if (q.q) p.q = q.q;
+  if (q.status) p.status = q.status;
+  if (q.since) p.since_h = q.since;
+  if (q.minlat) p.min_latency = q.minlat;
+  if (q.mincost) p.min_cost = q.mincost;
+  if (q.sort) p.sort = q.sort;
+  if (q.dir) p.dir = q.dir;
+  return p;
+}
+// The filter bar. `fields` picks which filters a page offers; `cols` feeds the column picker.
+function filterBar(view, q, { fields, placeholder, cols, hidden }) {
+  const sel = (id, opts) => `<select id="${id}" aria-label="${id}">${opts.map(([v, t]) => `<option value="${v}" ${(q[id] || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  const active = ['q', 'status', 'since', 'minlat', 'mincost'].some(k => q[k]);
+  const parts = {
+    q: `<input type="search" id="q" class="f-search" placeholder="${esc(placeholder)}" value="${esc(q.q || '')}" aria-label="Search">`,
+    status: sel('status', [['', 'Any status'], ['ok', 'OK'], ['error', 'Errors']]),
+    since: sel('since', [['', 'Any time'], ['1', 'Last hour'], ['24', 'Last 24 hours'], ['168', 'Last 7 days'], ['720', 'Last 30 days']]),
+    minlat: `<input type="number" id="minlat" class="f-num" min="0" step="0.1" placeholder="Min latency, s" value="${esc(q.minlat || '')}" aria-label="Minimum latency in seconds">`,
+    mincost: `<input type="number" id="mincost" class="f-num" min="0" step="0.0001" placeholder="Min cost, $" value="${esc(q.mincost || '')}" aria-label="Minimum cost in USD">`,
+  };
+  const picker = multiSelect({ name: 'col', label: 'Columns', none: 'No columns', options: cols.filter(c => c.key).map(c => ({ value: c.key, label: c.h })), selected: cols.filter(c => c.key && !hidden.has(c.key)).map(c => c.key) });
+  return `<div class="panel-head filters" data-view="${view}">${fields.map(f => parts[f]).join('')}
+    ${active ? `<a class="btn ghost sm" href="${listLink(view, { session: q.session, sort: q.sort, dir: q.dir })}">Clear</a>` : ''}
+    <div class="end f-cols"><span class="muted">Columns</span>${picker}</div></div>`;
+}
+const hiddenCols = (view) => new Set(JSON.parse(localStorage.getItem('klepsydra_hide_' + view) || '[]'));
+function wireFilters(view, q, cols) {
+  const bar = $('.filters');
+  let timer;
+  $$('input, select', bar).forEach(el => {
+    if (!el.id) return;
+    const go = () => { refocus = el.tagName === 'INPUT' ? el.id : null; location.hash = listLink(view, q, { [el.id]: el.value.trim() }); };
+    if (el.tagName === 'SELECT') el.onchange = go;
+    else el.oninput = () => { clearTimeout(timer); timer = setTimeout(go, 400); };
+  });
+  $('.f-cols .ms', bar).addEventListener('change', () => {
+    const on = new Set($$('input[name=col]:checked', bar).map(c => c.value));
+    localStorage.setItem('klepsydra_hide_' + view, JSON.stringify(cols.filter(c => c.key && !on.has(c.key)).map(c => c.key)));
+    route().then(() => { const ms = $('.f-cols .ms'); if (ms) ms.open = true; }); // keep the picker open while ticking
+  });
+}
+const noMatch = (view, q, what) => `<h3>No ${what} match these filters</h3><p><a href="${listLink(view, { session: q.session, sort: q.sort, dir: q.dir })}">Clear the filters</a></p>`;
+
+// Searchable multi-select. Checkboxes keep `name`/`value`, so forms read them like plain checkboxes.
+function multiSelect({ name, options, selected = [], none = 'None', label = '', search = options.length > 6 }) {
+  return `<details class="ms" data-none="${esc(none)}"><summary aria-label="${esc(label)}"><span class="ms-val"></span></summary>
+    <div class="ms-pop">${search ? '<input class="ms-search" placeholder="Search…" aria-label="Search">' : ''}<div class="ms-list">${
+      options.map(o => `<label class="ms-opt"><input type="checkbox" name="${name}" value="${esc(o.value)}" ${selected.includes(o.value) ? 'checked' : ''}><span>${esc(o.label)}</span></label>`).join('')
+    }<div class="ms-empty" hidden>No matches</div></div></div></details>`;
+}
+function msSync(root = document) {
+  $$('.ms', root).forEach(ms => {
+    const on = $$('input[type=checkbox]:checked', ms).map(c => c.nextElementSibling.textContent);
+    const v = $('.ms-val', ms);
+    v.textContent = on.length ? (on.length > 2 ? `${on.length} selected` : on.join(', ')) : ms.dataset.none;
+    v.classList.toggle('none', !on.length);
+    ms.title = on.join(', ');
+  });
+}
+const msClose = (except) => $$('.ms[open]').forEach(d => d !== except && (d.open = false));
+document.addEventListener('toggle', (e) => {
+  const ms = e.target;
+  if (!ms.classList?.contains('ms') || !ms.open) return;
+  msClose(ms);
+  const r = $('summary', ms).getBoundingClientRect(), pop = $('.ms-pop', ms);
+  pop.style.minWidth = r.width + 'px';
+  pop.style.left = Math.min(r.left, innerWidth - pop.offsetWidth - 8) + 'px';
+  pop.style.top = (r.bottom + pop.offsetHeight + 4 > innerHeight ? r.top - pop.offsetHeight - 4 : r.bottom + 4) + 'px';
+  ($('.ms-search', ms) || $('input', pop))?.focus();
+}, true);
+document.addEventListener('input', (e) => {
+  if (!e.target.classList.contains('ms-search')) return;
+  const q = e.target.value.trim().toLowerCase(), ms = e.target.closest('.ms');
+  let shown = 0;
+  $$('.ms-opt', ms).forEach(o => { const hit = o.textContent.toLowerCase().includes(q); o.hidden = !hit; shown += hit; });
+  $('.ms-empty', ms).hidden = shown > 0;
+});
+document.addEventListener('change', (e) => { const ms = e.target.closest('.ms'); if (ms) msSync(ms.parentNode); });
+document.addEventListener('keydown', (e) => {
+  const ms = e.target.closest?.('.ms[open]');
+  if (!ms) return;
+  if (e.key === 'Escape') { ms.open = false; $('summary', ms).focus(); }
+  if (e.key === 'Enter' && e.target.classList.contains('ms-search')) e.preventDefault();
+});
+document.addEventListener('scroll', (e) => { if (!e.target.closest?.('.ms-pop')) msClose(); }, true);
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.ms')) msClose();
+  const tr = e.target.closest('tr[data-href]');
+  if (tr && !e.target.closest('a, button, input, label, select, details')) location.hash = tr.dataset.href;
+  const c = e.target.closest('[data-copy]');
+  if (c) copy(c.dataset.copy);
+});
+
+function pageHead(title, { crumbs = [], sub = '', actions = '' } = {}) {
+  const trail = crumbs.length ? `<div class="crumbs">${crumbs.map(([t, h]) => `<a href="${h}">${icon('back')}${esc(t)}</a>`).join('')}</div>` : '';
+  return `<header class="page-head"><div>${trail}<h1>${title}</h1>${sub ? `<div class="sub">${sub}</div>` : ''}</div>${actions ? `<div class="actions">${actions}</div>` : ''}</header>`;
+}
+
+/* JSON with syntax colours; text is escaped before any markup is added. */
+function jsonHTML(v) {
+  const s = (JSON.stringify(v, null, 2) ?? 'null').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  return s.replace(/("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g, (m, str, colon, lit, num) =>
+    str ? `<span class="${colon ? 'j-key' : 'j-str'}">${str}</span>${colon || ''}` : lit ? `<span class="j-lit">${lit}</span>` : `<span class="j-num">${num}</span>`);
+}
+const codeBlock = (v) => `<pre class="code">${jsonHTML(v)}</pre>`;
+
+/* LangChain / OpenAI style chat messages, read as messages rather than JSON. */
+const isMsg = (m) => m && typeof m === 'object' && !Array.isArray(m) && 'content' in m && (m.type || m.role);
+function asMessages(v) {
+  if (Array.isArray(v) && v.length && v.every(isMsg)) return v;
+  if (isMsg(v)) return [v];
+  return null;
+}
+const ROLES = { human: 'user', ai: 'assistant', system: 'system', tool: 'tool', AIMessageChunk: 'assistant' };
+function msgText(c) {
+  if (typeof c === 'string') return c;
+  if (Array.isArray(c)) return c.map(p => typeof p === 'string' ? p : p?.text ?? JSON.stringify(p)).join('\n');
+  return JSON.stringify(c, null, 2);
+}
+function messagesHTML(msgs, highlightVars) {
+  return msgs.map(m => {
+    const role = m.role || ROLES[m.type] || m.type;
+    let body = esc(msgText(m.content));
+    if (highlightVars) body = body.replace(/\{\{\s*\w+\s*\}\}/g, x => `<mark class="var">${x}</mark>`);
+    const calls = (m.tool_calls || []).map(t => `<div class="msg-head">${kindTag('tool')}<span class="mono">${esc(t.name)}</span></div><pre class="code" style="border:0;border-radius:0">${jsonHTML(t.args)}</pre>`).join('');
+    return `<div class="msg"><div class="msg-head"><span class="tag r-${esc(role)}">${esc(role)}</span>${m.name ? `<span class="muted mono">${esc(m.name)}</span>` : ''}</div>${
+      body.trim() ? `<div class="msg-body">${body}</div>` : ''}${calls}</div>`;
+  }).join('');
+}
+function valueHTML(v) {
+  if (v == null || v === '') return '<p class="muted" style="margin:0">Nothing recorded.</p>';
+  const msgs = !rawJSON && asMessages(v);
+  if (msgs) return messagesHTML(msgs);
+  if (typeof v === 'string' && !rawJSON) return `<div class="msg"><div class="msg-body">${esc(v)}</div></div>`;
+  return codeBlock(v);
+}
+
+/* ---------------- dataset files ---------------- */
+/* RFC 4180 CSV: quoted fields may hold commas, newlines and doubled quotes. */
+function parseCSV(text) {
+  const rows = [[]]; let field = '', i = 0, quoted = false;
+  text = text.replace(/^﻿/, '');
+  while (i < text.length) {
+    const c = text[i++];
+    if (quoted) {
+      if (c === '"' && text[i] === '"') { field += '"'; i++; } else if (c === '"') quoted = false; else field += c;
+    } else if (c === '"' && field === '') quoted = true;
+    else if (c === ',') { rows.at(-1).push(field); field = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i] === '\n') i++; rows.at(-1).push(field); field = ''; rows.push([]); }
+    else field += c;
+  }
+  rows.at(-1).push(field);
+  return rows.filter(r => r.some(v => v.trim() !== ''));
+}
+const EXPECTED = ['expected_output', 'expected', 'output', 'answer'];
+/* One dataset item from a JSON value: {input, expected_output, metadata}, or the whole object as the input. */
+const toItem = (o) => o && typeof o === 'object' && !Array.isArray(o) && 'input' in o
+  ? { input: o.input, expected_output: o.expected_output ?? o.expected ?? null, metadata: o.metadata ?? null }
+  : { input: o, expected_output: null, metadata: null };
+function parseItems(text, filename) {
+  const ext = filename.toLowerCase().split('.').pop();
+  let items;
+  if (ext === 'csv') {
+    const [head, ...rows] = parseCSV(text);
+    if (!head || !rows.length) throw new Error('The CSV needs a header row and at least one data row.');
+    const cols = head.map(h => h.trim());
+    const exp = cols.findIndex(h => EXPECTED.includes(h.toLowerCase()));
+    const inp = cols.findIndex(h => h.toLowerCase() === 'input');
+    items = rows.map(r => ({
+      // several input columns become an object, so a prompt's {{variables}} fill by column name
+      input: inp >= 0 ? r[inp] ?? '' : Object.fromEntries(cols.map((h, i) => [h, r[i] ?? '']).filter((_, i) => i !== exp)),
+      expected_output: exp >= 0 && r[exp] !== '' ? r[exp] : null, metadata: null,
+    }));
+  } else if (ext === 'jsonl') {
+    items = text.split(/\r?\n/).filter(l => l.trim()).map((l, n) => {
+      try { return toItem(JSON.parse(l)); } catch { throw new Error(`Line ${n + 1} is not valid JSON.`); }
+    });
+  } else {
+    let v;
+    try { v = JSON.parse(text); } catch { throw new Error('The file is not valid JSON.'); }
+    const list = Array.isArray(v) ? v : v?.items;
+    if (!Array.isArray(list)) throw new Error('JSON must be a list of items, or {"items": [...]}.');
+    items = list.map(toItem);
+  }
+  if (!items.length) throw new Error('The file has no items.');
+  return items;
+}
+async function addItems(dataset, items) {
+  for (let i = 0; i < items.length; i += 500) {
+    await api('/v1/datasets/' + encodeURIComponent(dataset) + '/items', 'POST', { items: items.slice(i, i + 500) });
+  }
+  return items.length;
+}
+async function uploadItems(dataset, file) {
+  if (!file) throw new Error('Choose a file first.');
+  return addItems(dataset, parseItems(await file.text(), file.name));
+}
+
+/* ---------------- experiments: scores and KPIs ---------------- */
+const SCORERS = { exact_match: 'Exact match', contains: 'Contains', llm_judge: 'LLM judge' };
+const scorerName = (k) => esc(SCORERS[k] || k);
+const fmtScore = (x) => x == null || !isFinite(x) ? DASH : (+x).toFixed(2);
+const mean = (xs) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
+// Built-in scorers first in a fixed order, then custom ones alphabetically, so columns never jump between pages.
+const scoreKeys = (rows) => {
+  const ks = new Set(rows.flatMap(r => Object.keys(r.avg_scores || r.scores || {})));
+  return [...Object.keys(SCORERS).filter(k => ks.has(k)), ...[...ks].filter(k => !SCORERS[k]).sort()];
+};
+/* A 0..1 score as a one-hue bar with the number beside it; the number carries the value, the bar the glance. */
+const scoreBar = (v) => v == null ? `<span class="muted">${DASH}</span>`
+  : `<span class="sbar" title="${(+v).toFixed(3)}"><span class="sbar-track"><span class="sbar-fill" style="width:${Math.max(0, Math.min(1, v)) * 100}%"></span></span><span class="sbar-v">${fmtScore(v)}</span></span>`;
+/* Signed change against a baseline: sign, arrow and word, never colour alone. */
+function delta(a, b, { fmt = (d) => (d > 0 ? '+' : '') + d.toFixed(2), lowerIsBetter = false } = {}) {
+  if (a == null || b == null) return `<span class="muted">${DASH}</span>`;
+  const d = a - b;
+  if (Math.abs(d) < 1e-9) return '<span class="muted">no change</span>';
+  const good = lowerIsBetter ? d < 0 : d > 0;
+  return `<span class="${good ? 'pos' : 'neg'}">${d > 0 ? '▲' : '▼'} ${fmt(d)}</span>`;
+}
+const kpi = (label, value, sub = '', frac = null, extra = '') => `<div class="kpi"><div class="kpi-k">${label}</div><div class="kpi-v">${value}</div>${
+  frac != null ? `<div class="sbar-track kpi-bar"><span class="sbar-fill" style="width:${Math.max(0, Math.min(1, frac)) * 100}%"></span></div>` : ''}${
+  sub ? `<div class="kpi-s">${sub}</div>` : ''}${extra}</div>`;
+const pct = (xs, p) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+const failing = (i) => i.output == null || Object.values(i.scores).some(s => s < 0.5);
+
+async function runView(q) {
+  const run = await api('/v1/runs/' + q.run);
+  const [siblings, base] = await Promise.all([
+    api('/v1/datasets/' + encodeURIComponent(run.dataset) + '/runs'),
+    q.compare ? api('/v1/runs/' + q.compare).catch(() => null) : null,
+  ]);
+  const m = run.metadata || {}, running = m.status === 'running';
+  const keys = scoreKeys([...run.items, ...(base ? base.items : [])].map(i => ({ scores: i.scores })));
+  const byItem = new Map((base?.items || []).map(i => [i.item_id, i]));
+  const scoreMean = (items, k) => mean(items.map(i => i.scores[k]).filter(x => x != null));
+  const done = run.items.length, failed = run.items.filter(i => i.output == null).length;
+  const costs = run.items.map(i => i.cost).filter(x => x != null), lat = run.items.map(i => i.latency_s).filter(x => x != null);
+  const tin = run.items.reduce((a, i) => a + (i.input_tokens || 0), 0), tout = run.items.reduce((a, i) => a + (i.output_tokens || 0), 0);
+  const bLat = base ? base.items.map(i => i.latency_s).filter(x => x != null) : [];
+  const bCost = base ? base.items.map(i => i.cost).filter(x => x != null) : [];
+  const vs = (a, b, o) => base ? `<div class="kpi-d">${delta(a, b, o)} <span class="muted">vs baseline</span></div>` : '';
+  const kpis = [
+    ...keys.map(k => {
+      const v = run.items.map(i => i.scores[k]).filter(x => x != null), mu = mean(v);
+      return kpi(scorerName(k), fmtScore(mu), `${v.filter(x => x >= 0.5).length} of ${v.length} pass (≥ 0.5)`, mu, vs(mu, base && scoreMean(base.items, k)));
+    }),
+    kpi('Items', running ? `${done} <span class="kpi-of">/ ${m.total}</span>` : done, failed ? `<span class="neg">${failed} failed</span>` : 'none failed', running && m.total ? done / m.total : null),
+    kpi('Cost', costs.length ? fmtCost(costs.reduce((a, b) => a + b, 0)) : costOf(null, tin + tout), costs.length ? `${fmtCost(mean(costs))} per item` : `${fmtTok(tin)} in / ${fmtTok(tout)} out tokens`, null,
+      vs(costs.length ? costs.reduce((a, b) => a + b, 0) : null, bCost.length ? bCost.reduce((a, b) => a + b, 0) : null, { fmt: (d) => (d > 0 ? '+' : '−') + fmtCost(Math.abs(d)), lowerIsBetter: true })),
+    kpi('Latency', lat.length ? fmtMs(mean(lat) * 1000) : DASH, lat.length ? `p95 ${fmtMs(pct(lat, 0.95) * 1000)} per item` : '', null,
+      vs(lat.length ? mean(lat) : null, bLat.length ? mean(bLat) : null, { fmt: (d) => (d > 0 ? '+' : '−') + fmtMs(Math.abs(d) * 1000), lowerIsBetter: true })),
+  ].join('');
+  const show = ['fail', 'pass', 'changed'].includes(q.show) ? q.show : 'all';
+  const changed = (i) => { const b = byItem.get(i.item_id); return b && (b.output !== i.output || keys.some(k => b.scores[k] !== i.scores[k])); };
+  const rows = run.items.filter(i => show === 'all' || (show === 'fail' ? failing(i) : show === 'pass' ? !failing(i) : changed(i)));
+  const here = (extra) => '#experiments&run=' + run.id + (q.compare ? '&compare=' + q.compare : '') + extra;
+  const chip = (val, label, n) => `<a class="chip" href="${here(val === 'all' ? '' : '&show=' + val)}" ${show === val ? 'aria-current="true"' : ''}>${label} <span class="muted">${n}</span></a>`;
+  const others = siblings.filter(r => r.id !== run.id);
+  render(pageHead('Run ' + esc(run.name), {
+    crumbs: [['Experiments', '#experiments']],
+    sub: [`<a href="#datasets&dataset=${encodeURIComponent(run.dataset)}">${esc(run.dataset)}</a>`,
+      m.prompt ? `<span class="mono">${esc(m.prompt)} v${m.version}</span> on <span class="mono">${esc(m.model)}</span>` : 'run from code',
+      running ? '<span class="status"><span class="spin" aria-hidden="true"></span>running</span>' : '', fmtWhen(run.created_at)].filter(Boolean).join(' · '),
+    actions: others.length ? `<label class="field" style="min-width:240px"><span>Compare with</span><select id="cmp"><option value="">No baseline</option>${
+      others.map(r => `<option value="${r.id}" ${r.id === q.compare ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>` : '',
+  }) + (m.criteria ? `<div class="sub" style="margin:-8px 0 14px">Judge (<span class="mono">${esc(m.judge_model)}</span>): ${esc(m.criteria)}</div>` : '')
+    + `<div class="kpis">${kpis}</div>
+    <section class="panel"><div class="panel-head"><h2>Items</h2><div class="end chips">${chip('all', 'All', run.items.length)}${chip('fail', 'Failing', run.items.filter(failing).length)}${
+      chip('pass', 'Passing', run.items.filter(i => !failing(i)).length)}${base ? chip('changed', 'Changed', run.items.filter(changed).length) : ''}</div></div>${table({
+      rows, href: r => r.trace_id ? 'trace=' + r.trace_id : '',
+      empty: running && !done ? '<h3>Starting…</h3><p>Results appear here as each item finishes.</p>' : '<h3>No items match this filter</h3>',
+      rowClass: r => failing(r) ? 'row-fail' : '',
+      cols: [
+        { h: 'Input', cls: 'clip', v: r => preview(r.input) },
+        { h: 'Expected', cls: 'clip', v: r => preview(r.expected_output) },
+        { h: 'Output', cls: 'clip', v: r => r.output == null ? '<span class="neg">failed: open the trace</span>' : preview(r.output) },
+        ...(base ? [{ h: 'Baseline output', cls: 'clip', v: r => { const b = byItem.get(r.item_id); return b ? (b.output == null ? '<span class="neg">failed</span>' : preview(b.output)) : DASH; } }] : []),
+        ...keys.map(k => ({ h: scorerName(k), cls: 'num', v: r => {
+          const s = r.scores[k], b = byItem.get(r.item_id)?.scores[k];
+          return `<span class="${s != null && s < 0.5 ? 'neg' : ''}">${fmtScore(s)}</span>${base && s != null && b != null && s !== b ? ` <span class="small">${delta(s, b)}</span>` : ''}`;
+        } })),
+        { h: 'Cost', cls: 'num', v: r => costOf(r.cost, r.input_tokens || r.output_tokens) },
+        { h: 'Latency', cls: 'num', v: r => r.latency_s == null ? DASH : fmtMs(r.latency_s * 1000) },
+        { h: 'Trace', cls: 'num', v: r => r.trace_id ? `<a href="#trace=${r.trace_id}">Open</a>` : DASH },
+      ],
+    })}</section>`);
+  if ($('#cmp')) $('#cmp').onchange = (e) => { location.hash = '#experiments&run=' + run.id + (e.target.value ? '&compare=' + e.target.value : ''); };
+  if (running) { const at = location.hash; setTimeout(() => { if (location.hash === at) route(); }, 2000); }
+}
+
+/* ---------------- views ---------------- */
+const views = {
+  async traces(q) {
+    const n = Math.min(+q.n || 50, 500);
+    const qs = new URLSearchParams({ limit: n, ...listApi(q) });
+    if (q.session) qs.set('session_id', q.session);
+    const rows = await api('/v1/traces?' + qs);
+    const visited = new Set(JSON.parse(localStorage.getItem('klepsydra_seen') || '[]'));
+    const title = q.session ? `Session <span class="mono" style="font-size:18px">${esc(q.session)}</span>` : 'Traces';
+    const crumbs = q.session ? [['Sessions', '#sessions']] : [];
+    const head = pageHead(title, { crumbs, actions: `<button class="btn" id="refresh">${icon('refresh')}Refresh</button>` });
+    const cols = [
+      { h: '', v: r => `<span class="dot${r.error ? ' err' : ''}" title="${r.error ? 'Error' : 'OK'}"></span>` },
+      { h: 'Trace', sort: 'name', v: r => `<a class="primary-link" href="#trace=${r.trace_id}">${esc(r.name)}</a>` },
+      { h: 'Input', key: 'input', cls: 'clip', v: r => preview(r.input) },
+      { h: 'Output', key: 'output', cls: 'clip', v: r => preview(r.output) },
+      { h: 'Session', key: 'session', sort: 'session', cls: 'id', v: r => r.session_id ? `<a href="#traces&session=${encodeURIComponent(r.session_id)}">${esc(r.session_id)}</a>` : DASH },
+      { h: 'User', key: 'user', cls: 'id', v: r => r.user_id ? esc(r.user_id) : DASH },
+      { h: 'Spans', key: 'spans', sort: 'spans', cls: 'num', v: r => r.spans ?? DASH },
+      { h: 'Tokens in / out', key: 'tokens', sort: 'tokens', cls: 'num', v: r => `${fmtTok(r.input_tokens)} <span class="muted">/</span> ${fmtTok(r.output_tokens)}` },
+      { h: 'Cost', key: 'cost', sort: 'cost', cls: 'num', v: r => costOf(r.cost, r.input_tokens || r.output_tokens) },
+      { h: 'Latency', key: 'latency', sort: 'latency', cls: 'num', v: r => fmtMs(durMs(r.start_time, r.end_time)) },
+      { h: 'Started', key: 'started', sort: 'start_time', cls: 'num', v: r => fmtWhen(r.start_time) },
+    ];
+    // Output and user start hidden: the defaults match the old table.
+    const hidden = localStorage.getItem('klepsydra_hide_traces') == null ? new Set(['output', 'user']) : hiddenCols('traces');
+    const filtered = ['q', 'status', 'since', 'minlat', 'mincost'].some(k => q[k]);
+    const t = table({
+      rows, cols, hide: hidden, href: r => 'trace=' + r.trace_id, rowClass: r => visited.has(r.trace_id) ? 'visited' : '',
+      empty: filtered ? noMatch('traces', q, 'traces') : onboarding(),
+      sort: { by: q.sort || 'start_time', dir: q.dir === 'asc' ? 'asc' : 'desc', link: (sort, dir) => listLink('traces', q, { sort, dir }) },
+    });
+    const more = rows.length >= n && n < 500 ? `<div class="more"><a class="btn sm" href="${listLink('traces', q)}&n=${n + 50}">Show 50 more</a></div>` : '';
+    const bar = filterBar('traces', q, { fields: ['q', 'status', 'since', 'minlat', 'mincost'], placeholder: 'Search name, input, output, user…', cols, hidden });
+    render(head + `<section class="panel">${bar}${t}${more}</section>`);
+    wireFilters('traces', q, cols);
+    $('#refresh').onclick = () => route();
+  },
+
+  async trace(q) {
+    const { spans } = await api('/v1/traces/' + q.trace);
+    const seen = JSON.parse(localStorage.getItem('klepsydra_seen') || '[]');
+    if (!seen.includes(q.trace)) localStorage.setItem('klepsydra_seen', JSON.stringify([q.trace, ...seen].slice(0, 500)));
+    const ids = new Set(spans.map(s => s.id)), kids = {};
+    spans.forEach(s => (kids[s.parent_id && ids.has(s.parent_id) ? s.parent_id : 'root'] ||= []).push(s));
+    const lines = [];
+    const walk = (s, d) => { lines.push({ s, d }); (kids[s.id] || []).forEach(c => walk(c, d + 1)); };
+    (kids.root || []).forEach(r => walk(r, 0));
+    const root = lines[0].s;
+    const t0 = Math.min(...spans.map(s => +new Date(s.start_time)));
+    const t1 = Math.max(...spans.map(s => +new Date(s.end_time || s.start_time)));
+    const total = Math.max(t1 - t0, 1);
+    const sum = (k) => spans.reduce((a, s) => a + (s[k] || 0), 0);
+    const costs = spans.filter(s => s.cost != null);
+    const errors = spans.filter(s => s.error);
+    const kinds = [...new Set(spans.map(s => s.kind))];
+    const status = errors.length ? `<span class="status err"><span class="dot err"></span>${errors.length} error${errors.length > 1 ? 's' : ''}</span>` : `<span class="status"><span class="dot"></span>OK</span>`;
+    const fact = (k, v) => `<div class="fact"><dt>${k}</dt><dd>${v}</dd></div>`;
+    const facts = `<dl class="facts">${[
+      fact('Status', status),
+      fact('Session', root.session_id ? `<a href="#traces&session=${encodeURIComponent(root.session_id)}">${esc(root.session_id)}</a>` : DASH),
+      fact('User', root.user_id ? esc(root.user_id) : DASH),
+      fact('Started', fmtWhen(root.start_time)),
+      fact('Duration', fmtMs(total)),
+      fact('Spans', spans.length),
+      fact('Tokens in / out', `${fmtTok(sum('input_tokens'))} / ${fmtTok(sum('output_tokens'))}`),
+      fact('Cost', costs.length ? fmtCost(sum('cost')) : costOf(null, sum('input_tokens') + sum('output_tokens'))),
+    ].join('')}</dl>`;
+    const rows = lines.map(({ s, d }, i) => {
+      const x = (+new Date(s.start_time) - t0) / total * 100;
+      const w = (durMs(s.start_time, s.end_time) ?? 0) / total * 100;
+      return `<button class="row k-${esc(s.error ? 'error' : s.kind)}${s.error ? ' err' : ''}" role="option" aria-selected="false" data-i="${i}" id="span-${i}" tabindex="-1">
+        <span class="label-cell"><span class="guides" style="--d:${d}"></span><span class="kind">${kindTag(s.error ? 'error' : s.kind)}</span>
+          <span class="name">${esc(s.name)}</span>${s.model ? `<span class="model">${esc(s.model)}</span>` : ''}</span>
+        <span class="tok" title="Tokens in / out">${s.input_tokens || s.output_tokens ? `${fmtTok(s.input_tokens)}/${fmtTok(s.output_tokens)}` : ''}</span>
+        <span class="gutter"><span class="bar k-${esc(s.error ? 'error' : s.kind)}" style="left:${x.toFixed(2)}%;width:${w.toFixed(2)}%;--delay:${Math.round(x * 6)}ms"></span></span>
+        <span class="dur">${fmtMs(durMs(s.start_time, s.end_time))}</span></button>`;
+    }).join('');
+    render(pageHead(esc(root.name), {
+      crumbs: [[root.session_id ? 'Session' : 'Traces', root.session_id ? '#traces&session=' + encodeURIComponent(root.session_id) : '#traces']],
+      sub: `<span class="mono">${esc(q.trace)}</span> <button class="btn ghost sm icon" data-copy="${esc(q.trace)}" aria-label="Copy trace id">${icon('copy')}</button>`,
+    }) + facts + `<div class="split">
+      <section class="panel" aria-label="Spans">
+        <div class="panel-head"><h2>Spans</h2><div class="end legend">${kinds.map(kindTag).join('')}</div></div>
+        <div class="axis" aria-hidden="true"><span>Span</span><span class="tok">Tok in/out</span><span class="ticks"><span>0</span><span>${fmtMs(total / 2)}</span><span>${fmtMs(total)}</span></span><span style="text-align:right">Time</span></div>
+        <div class="tree replay" role="listbox" aria-label="Spans, use arrow keys" tabindex="0">${rows}</div>
+      </section>
+      <section class="panel inspector sticky" id="inspector" aria-live="polite"></section></div>`);
+    let sel = 0, tab = 'input';
+    const tree = $('.tree');
+    const inspect = () => {
+      const s = lines[sel].s;
+      $$('.row', tree).forEach(r => r.setAttribute('aria-selected', String(+r.dataset.i === sel)));
+      tree.setAttribute('aria-activedescendant', 'span-' + sel);
+      $('#span-' + sel).scrollIntoView({ block: 'nearest' });
+      const val = { input: s.input, output: s.output, metadata: s.metadata }[tab];
+      const hasMsgs = asMessages(val) || typeof val === 'string';
+      $('#inspector').innerHTML = `
+        <div class="panel-head"><h2 class="insp-title">${esc(s.name)}</h2>${kindTag(s.kind)}${s.model ? `<span class="tag">${esc(s.model)}</span>` : ''}</div>
+        <dl class="metrics">
+          <div><dt>Duration</dt><dd>${fmtMs(durMs(s.start_time, s.end_time))}</dd></div>
+          <div><dt>Tokens in</dt><dd>${fmtTok(s.input_tokens)}</dd></div>
+          <div><dt>Tokens out</dt><dd>${fmtTok(s.output_tokens)}</dd></div>
+          <div><dt>Cost</dt><dd>${costOf(s.cost, s.input_tokens || s.output_tokens, s.model)}</dd></div>
+        </dl>
+        ${s.error ? `<div class="tab-body" style="padding-bottom:0"><div class="callout err" style="margin:0"><p class="label" style="color:var(--red)">Error</p><pre class="code" style="max-height:200px">${esc(s.error)}</pre></div></div>` : ''}
+        <div class="tabs" role="tablist">${['input', 'output', 'metadata'].map(t =>
+          `<button role="tab" data-tab="${t}" aria-selected="${t === tab}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}
+          <span class="end"><label class="check"><input type="checkbox" id="raw" ${rawJSON ? 'checked' : ''} ${hasMsgs || rawJSON ? '' : 'disabled'}> Raw JSON</label></span></div>
+        <div class="tab-body" role="tabpanel">${valueHTML(val)}</div>`;
+      $$('[role=tab]', $('#inspector')).forEach(b => b.onclick = () => { tab = b.dataset.tab; inspect(); });
+      $('#raw').onchange = (e) => { rawJSON = e.target.checked; inspect(); };
+    };
+    tree.onclick = (e) => { const r = e.target.closest('.row'); if (r) { sel = +r.dataset.i; inspect(); tree.focus({ preventScroll: true }); } };
+    tree.onkeydown = (e) => {
+      const step = { ArrowDown: 1, j: 1, ArrowUp: -1, k: -1, Home: -1e9, End: 1e9 }[e.key];
+      if (step === undefined) return;
+      e.preventDefault();
+      sel = Math.max(0, Math.min(lines.length - 1, sel + step));
+      inspect();
+    };
+    // Open on the first failing span, else the first LLM call, else the root.
+    const firstErr = lines.findIndex(l => l.s.error), firstGen = lines.findIndex(l => l.s.kind === 'generation');
+    sel = firstErr >= 0 ? firstErr : firstGen >= 0 ? firstGen : 0;
+    inspect();
+    tree.focus({ preventScroll: true });
+  },
+
+  async sessions(q) {
+    const rows = await api('/v1/sessions?' + new URLSearchParams({ limit: 200, ...listApi(q) }));
+    const cols = [
+      { h: 'Session', sort: 'session', cls: 'id', v: r => `<a class="primary-link mono" href="#traces&session=${encodeURIComponent(r.session_id)}">${esc(r.session_id)}</a>` },
+      { h: 'Traces', key: 'traces', sort: 'traces', cls: 'num', v: r => r.traces },
+      { h: 'Tokens in / out', key: 'tokens', sort: 'tokens', cls: 'num', v: r => `${fmtTok(r.input_tokens)} <span class="muted">/</span> ${fmtTok(r.output_tokens)}` },
+      { h: 'Cost', key: 'cost', sort: 'cost', cls: 'num', v: r => costOf(r.cost, r.input_tokens || r.output_tokens) },
+      { h: 'Span of time', key: 'duration', sort: 'duration', cls: 'num', v: r => fmtMs(durMs(r.first, r.last)) },
+      { h: 'First', key: 'first', sort: 'first', cls: 'num', v: r => fmtWhen(r.first) },
+      { h: 'Last activity', key: 'last', sort: 'last', cls: 'num', v: r => fmtWhen(r.last) },
+    ];
+    const hidden = hiddenCols('sessions');
+    const filtered = ['q', 'since', 'mincost'].some(k => q[k]);
+    render(pageHead('Sessions', { sub: 'Traces grouped by session id or LangGraph thread_id.' }) + `<section class="panel">${
+      filterBar('sessions', q, { fields: ['q', 'since', 'mincost'], placeholder: 'Search session id…', cols, hidden })}${table({
+      rows, cols, hide: hidden, href: r => 'traces&session=' + encodeURIComponent(r.session_id),
+      sort: { by: q.sort || 'last', dir: q.dir === 'asc' ? 'asc' : 'desc', link: (sort, dir) => listLink('sessions', q, { sort, dir }) },
+      empty: filtered ? noMatch('sessions', q, 'sessions') : '<h3>No sessions yet</h3><p>Pass a LangGraph <span class="mono">thread_id</span>, or wrap calls in <span class="mono">klepsydra.session("…")</span>, to group traces here.</p>',
+    })}</section>`);
+    wireFilters('sessions', q, cols);
+  },
+
+  async prompts(q) {
+    if (q.prompt) {
+      const vs = await api('/v1/prompts/' + encodeURIComponent(q.prompt) + '/versions');
+      const cur = vs.find(v => String(v.version) === q.v) || vs[0];
+      const base = '#prompts&prompt=' + encodeURIComponent(q.prompt);
+      const tpl = typeof cur.template === 'string'
+        ? `<div class="msg"><div class="msg-body">${esc(cur.template).replace(/\{\{\s*\w+\s*\}\}/g, x => `<mark class="var">${x}</mark>`)}</div></div>`
+        : messagesHTML(cur.template, true);
+      const vars = [...new Set(JSON.stringify(cur.template).match(/\{\{\s*\w+\s*\}\}/g) || [])].map(v => v.replace(/[{}\s]/g, ''));
+      return render(pageHead(esc(q.prompt), { crumbs: [['Prompts', '#prompts']], sub: `${vs.length} version${vs.length > 1 ? 's' : ''}` }) + `
+        <div class="split narrow">
+          <section class="panel"><div class="panel-head"><h2>Versions</h2></div><ul class="versions">${vs.map(v => `
+            <li><a href="${base}&v=${v.version}" aria-current="${v === cur}"><span class="mono">v${v.version}</span>${v.labels.map(l => `<span class="tag k-tool">${esc(l)}</span>`).join('')}<span class="when">${fmtWhen(v.created_at)}</span></a></li>`).join('')}</ul></section>
+          <section class="panel">
+            <div class="panel-head"><h2>Version ${cur.version}</h2><div class="end">${cur.labels.map(l => `<span class="tag k-tool">${esc(l)}</span>`).join('')}</div></div>
+            <div class="tab-body">
+              ${cur.config?.source === 'trace' ? `<div class="sub" style="margin:0">Captured automatically from <a href="#trace=${esc(cur.config.trace_id)}">a trace</a>${cur.config.model ? ` sent to <span class="mono">${esc(cur.config.model)}</span>` : ''}. A changed system prompt becomes a new version.</div>` : ''}
+              ${vars.length ? `<div class="sub" style="margin:0">Variables: ${vars.map(v => `<mark class="var">${esc(v)}</mark>`).join(' ')}</div>` : ''}
+              ${tpl}
+              ${Object.keys(cur.config || {}).length && cur.config.source !== 'trace' ? `<p class="label" style="margin:6px 0 0">Config</p>${codeBlock(cur.config)}` : ''}
+              <p class="label" style="margin:6px 0 0">Fetch in code</p>
+              <pre class="code">p = klepsydra.get_prompt(<span class="j-str">"${esc(q.prompt)}"</span>${cur.labels[0] ? `, label=<span class="j-str">"${esc(cur.labels[0])}"</span>` : `, version=<span class="j-num">${cur.version}</span>`})</pre>
+            </div>
+          </section>
+        </div>`);
+    }
+    const rows = await api('/v1/prompts');
+    render(pageHead('Prompts', { sub: 'Versioned prompts your app fetches at runtime. A label sits on one version at a time.' }) + `<section class="panel">${table({
+      rows, href: r => 'prompts&prompt=' + encodeURIComponent(r.name),
+      empty: '<h3>No prompts yet</h3><p>Create one from code with <span class="mono">klepsydra.create_prompt("name", template, labels=["production"])</span>.</p>',
+      cols: [
+        { h: 'Name', v: r => `<a class="primary-link" href="#prompts&prompt=${encodeURIComponent(r.name)}">${esc(r.name)}</a>` },
+        { h: 'Labels', v: r => Object.entries(r.labels).map(([l, v]) => `<span class="tag k-tool">${esc(l)} · v${v}</span>`).join(' ') || DASH },
+        { h: 'Latest', cls: 'num', v: r => 'v' + r.latest_version },
+        { h: 'Updated', cls: 'num', v: r => fmtWhen(r.updated_at) },
+      ],
+    })}</section>`);
+  },
+
+  async datasets(q) {
+    if (q.run) { location.replace('#experiments&run=' + q.run); return; } // old links
+    if (q.dataset) {
+      const name = encodeURIComponent(q.dataset);
+      const [ds, runs, llm, prompts] = await Promise.all([api('/v1/datasets/' + name), api('/v1/datasets/' + name + '/runs'), api('/v1/llm'), api('/v1/prompts')]);
+      const keys = [...new Set(runs.flatMap(r => Object.keys(r.avg_scores)))];
+      const runPanel = !llm.configured
+        ? `<div class="panel-body"><p class="muted" style="margin:0">To run experiments from here, give the server a model: set <span class="mono">LLM_BASE_URL</span> (any OpenAI-compatible API) or <span class="mono">AZURE_OPENAI_ENDPOINT</span> in docker-compose. From code, <span class="mono">klepsydra.run_experiment("${esc(ds.name)}", task, [klepsydra.exact_match])</span> works without one.</p></div>`
+        : !prompts.length ? `<div class="panel-body"><p class="muted" style="margin:0">Create a prompt first: the experiment runs a prompt version over every item.</p></div>`
+        : `<form class="panel-body" id="runExp" style="display:grid;gap:14px">
+            <div class="exp-grid">
+              <label class="field"><span>Prompt</span><select name="prompt" required>${prompts.map(p => `<option>${esc(p.name)}</option>`).join('')}</select></label>
+              <label class="field"><span>Version</span><select name="version"></select></label>
+              <label class="field"><span>Model${llm.provider === 'azure' ? ' (deployment)' : ''}</span><input name="model" placeholder="${esc(llm.default_model || 'e.g. gpt-4o-mini')}" ${llm.default_model ? '' : 'required'}></label>
+              <label class="field"><span>Run name</span><input name="name" placeholder="Optional"></label>
+            </div>
+            <div class="sub" id="vars" style="margin:0"></div>
+            <div class="field" style="max-width:320px"><span>Scorers</span>${multiSelect({ name: 'scorer', label: 'Scorers', none: 'Pick at least one',
+              options: [{ value: 'exact_match', label: 'Exact match' }, { value: 'contains', label: 'Contains (ignores case)' }, { value: 'llm_judge', label: 'LLM as a judge' }], selected: ['exact_match'] })}</div>
+            <div id="judgeFields" hidden style="display:grid;gap:12px">
+              <label class="field"><span>Judge criteria</span><textarea name="criteria" placeholder="Default: is the output correct and does it fully answer the input, compared with the expected output when given."></textarea></label>
+              <label class="field" style="max-width:320px"><span>Judge model</span><input name="judge_model" placeholder="Same as the model above"></label>
+            </div>
+            <div><button class="btn primary">Run on ${ds.items.length} item${ds.items.length === 1 ? '' : 's'}</button></div>
+          </form>`;
+      render(pageHead(esc(ds.name), { crumbs: [['Datasets', '#datasets']], sub: esc(ds.description || `${ds.items.length} items`) }) + `
+        <section class="panel"><div class="panel-head"><h2>Run an experiment</h2></div>${runPanel}</section>
+        <section class="panel"><div class="panel-head"><h2>Experiment runs</h2><span class="end muted" style="font-size:12px">Mean score per evaluator</span></div>${table({
+          rows: runs, href: r => 'experiments&run=' + r.id,
+          empty: `<h3>No runs yet</h3><p>Run one above, or from code with <span class="mono">klepsydra.run_experiment("${esc(ds.name)}", task, evaluators)</span>.</p>`,
+          cols: [
+            { h: 'Run', v: r => `<a class="primary-link" href="#experiments&run=${r.id}">${esc(r.name)}</a>${r.metadata?.status === 'running' ? ' <span class="tag k-retriever">running</span>' : ''}` },
+            ...keys.map(k => ({ h: esc(k), cls: 'num', v: r => r.avg_scores[k] == null ? DASH : r.avg_scores[k].toFixed(3) })),
+            { h: 'Items', cls: 'num', v: r => r.items },
+            { h: 'Cost', cls: 'num', v: r => costOf(r.cost, r.input_tokens || r.output_tokens) },
+            { h: 'Avg latency', cls: 'num', v: r => r.avg_latency_s == null ? DASH : fmtMs(r.avg_latency_s * 1000) },
+            { h: 'Created', cls: 'num', v: r => fmtWhen(r.created_at) },
+          ],
+        })}</section>
+        <section class="panel"><div class="panel-head"><h2>Items</h2><span class="muted" style="font-size:12px">${ds.items.length}</span>
+          <form class="end form-row" id="addItems"><input type="file" name="file" accept=".csv,.json,.jsonl" required aria-label="CSV, JSON or JSONL file"><button class="btn sm">${icon('plus')}Add from file</button></form></div>${table({
+          rows: ds.items, empty: '<h3>No items</h3><p>Add a CSV, JSON or JSONL file above.</p>',
+          cols: [{ h: 'Input', cls: 'clip', v: r => preview(r.input) }, { h: 'Expected output', cls: 'clip', v: r => preview(r.expected_output) }, { h: 'Added', cls: 'num', v: r => fmtWhen(r.created_at) }],
+        })}</section>`);
+      $('#addItems').onsubmit = async (ev) => {
+        ev.preventDefault();
+        try { const n = await uploadItems(q.dataset, ev.target.file.files[0]); toast(`Added ${n} item${n === 1 ? '' : 's'}`); route(); } catch (e) { toast(e.message, true); }
+      };
+      const f = $('#runExp');
+      if (!f) return;
+      const loadVersions = async () => {
+        const vs = await api('/v1/prompts/' + encodeURIComponent(f.prompt.value) + '/versions');
+        f.version.innerHTML = vs.map(v => `<option value="${v.version}">v${v.version}${v.labels.length ? ' · ' + esc(v.labels.join(', ')) : ''}</option>`).join('');
+        const showVars = () => {
+          const v = vs.find(x => String(x.version) === f.version.value);
+          const names = [...new Set(JSON.stringify(v?.template ?? '').match(/\{\{\s*\w+\s*\}\}/g) || [])].map(x => x.replace(/[{}\s]/g, ''));
+          $('#vars').innerHTML = names.length ? `Filled from each item's input: ${names.map(n => `<mark class="var">${esc(n)}</mark>`).join(' ')}. An object input fills them by key; a plain input fills a single variable.`
+            : 'This version has no variables: each item\'s input is not sent to the model, so every output will be the same.';
+        };
+        f.version.onchange = showVars; showVars();
+      };
+      f.prompt.onchange = loadVersions; await loadVersions();
+      const scorers = () => $$('input[name=scorer]:checked', f).map(c => c.value);
+      $('.ms', f).addEventListener('change', () => { $('#judgeFields').hidden = !scorers().includes('llm_judge'); });
+      f.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const d = formData(f);
+        if (!scorers().length) return toast('Pick at least one scorer', true);
+        const b = $('button.primary', f); b.disabled = true;
+        try {
+          const run = await api(`/v1/datasets/${name}/experiments`, 'POST', {
+            prompt: d.prompt, version: +d.version, model: d.model || null, name: d.name || null, scorers: scorers(),
+            criteria: d.criteria || null, judge_model: d.judge_model || null,
+          });
+          location.hash = 'experiments&run=' + run.id;
+        } catch (e) { toast(e.message, true); b.disabled = false; }
+      };
+      return;
+    }
+    const rows = await api('/v1/datasets');
+    render(pageHead('Datasets', { sub: 'Inputs with expected outputs. Experiment runs score a prompt or your app against them.' }) + `
+      <section class="panel"><div class="panel-head"><h2>Upload a dataset</h2></div>
+        <form class="panel-body form-row" id="newDataset">
+          <label class="field"><span>Name</span><input name="name" required placeholder="e.g. capitals"></label>
+          <label class="field"><span>Description</span><input name="description" placeholder="Optional"></label>
+          <label class="field"><span>File: CSV, JSON or JSONL</span><input type="file" name="file" accept=".csv,.json,.jsonl" required></label>
+          <button class="btn primary">${icon('plus')}Upload</button>
+          <p class="muted" style="flex-basis:100%;margin:0;font-size:12px">CSV: an <span class="mono">input</span> column (or several columns, which become an object input) and an optional <span class="mono">expected_output</span> column. JSON: a list of <span class="mono">{"input": …, "expected_output": …}</span>, one per line for JSONL.</p>
+        </form></section>
+      <section class="panel">${table({
+      rows, href: r => 'datasets&dataset=' + encodeURIComponent(r.name),
+      empty: '<h3>No datasets yet</h3><p>Upload a file above, or create one with <span class="mono">klepsydra.create_dataset("name", items)</span>.</p>',
+      cols: [
+        { h: 'Name', v: r => `<a class="primary-link" href="#datasets&dataset=${encodeURIComponent(r.name)}">${esc(r.name)}</a>` },
+        { h: 'Description', v: r => r.description ? esc(r.description) : DASH },
+        { h: 'Items', cls: 'num', v: r => r.items },
+        { h: 'Created', cls: 'num', v: r => fmtWhen(r.created_at) },
+      ],
+    })}</section>`);
+    $('#newDataset').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const f = ev.target, d = formData(f);
+      try {
+        const items = parseItems(await f.file.files[0].text(), f.file.files[0].name); // parse before creating, so a bad file leaves nothing behind
+        await api('/v1/datasets', 'POST', { name: d.name.trim(), description: d.description || null });
+        await addItems(d.name.trim(), items);
+        location.hash = 'datasets&dataset=' + encodeURIComponent(d.name.trim());
+      } catch (e) { toast(e.message, true); }
+    };
+  },
+
+  async experiments(q) {
+    if (q.run) return runView(q);
+    const all = await api('/v1/runs');
+    const datasets = [...new Set(all.map(r => r.dataset))].sort();
+    const ds = datasets.includes(q.ds) ? q.ds : '';
+    const runs = ds ? all.filter(r => r.dataset === ds) : all;
+    const keys = scoreKeys(runs);
+    const items = runs.reduce((a, r) => a + r.items, 0), failed = runs.reduce((a, r) => a + r.failed, 0);
+    const priced = runs.filter(r => r.cost != null), lats = runs.filter(r => r.avg_latency_s != null);
+    const tokens = runs.reduce((a, r) => a + (r.input_tokens || 0) + (r.output_tokens || 0), 0);
+    const kpis = [
+      kpi('Runs', runs.length, `${ds ? '1 dataset' : `${datasets.length} dataset${datasets.length === 1 ? '' : 's'}`}${runs.some(r => r.metadata?.status === 'running') ? ' · some running' : ''}`),
+      kpi('Items evaluated', fmtTok(items), failed ? `<span class="neg">${failed} failed</span> (${(failed / Math.max(items, 1) * 100).toFixed(1)}%)` : 'none failed'),
+      ...keys.slice(0, 3).map(k => {
+        const v = runs.map(r => r.avg_scores[k]).filter(x => x != null);
+        return kpi(`${scorerName(k)} · mean`, v.length ? fmtScore(v.reduce((a, b) => a + b, 0) / v.length) : DASH, `${v.length} run${v.length === 1 ? '' : 's'} · best ${fmtScore(Math.max(...v))}`, v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
+      }),
+      kpi('Spend', priced.length ? fmtCost(priced.reduce((a, r) => a + r.cost, 0)) : tokens ? costOf(null, 1) : DASH, `${fmtTok(tokens)} tokens`),
+      kpi('Avg latency per item', lats.length ? fmtMs(lats.reduce((a, r) => a + r.avg_latency_s, 0) / lats.length * 1000) : DASH, 'mean of run averages'),
+    ].join('');
+    // Per dataset: the best run on the mean of its scores, and how the latest run moved against the one before it.
+    const overall = (r) => { const v = keys.map(k => r.avg_scores[k]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    const board = (ds ? [ds] : datasets).map(name => {
+      const rs = all.filter(r => r.dataset === name);
+      const best = rs.filter(r => overall(r) != null).sort((a, b) => overall(b) - overall(a))[0];
+      return { name, runs: rs.length, best, latest: rs[0], prev: rs[1] };
+    });
+    render(pageHead('Experiments', {
+      sub: 'Every run of a prompt or your app over a dataset, scored. Pick a run to see each item, or compare two runs.',
+      actions: `<label class="field" style="min-width:200px"><span>Dataset</span><select id="dsFilter"><option value="">All datasets</option>${datasets.map(d => `<option ${d === ds ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select></label>`,
+    }) + (all.length ? `<div class="kpis">${kpis}</div>
+      <section class="panel"><div class="panel-head"><h2>Runs</h2><span class="end muted" style="font-size:12px">Mean score per scorer, 0 to 1</span></div>${table({
+        rows: runs, href: r => 'experiments&run=' + r.id, empty: '<h3>No runs for this dataset</h3>',
+        cols: [
+          { h: 'Run', cls: 'run-cell', v: r => `<a class="primary-link" href="#experiments&run=${r.id}">${esc(r.name)}</a>${r.metadata?.status === 'running' ? ' <span class="tag k-retriever">running</span>' : ''}
+              <div class="run-meta">${[ds ? '' : esc(r.dataset), r.metadata?.prompt ? `${esc(r.metadata.prompt)} v${r.metadata.version} · ${esc(r.metadata.model)}` : 'from code'].filter(Boolean).join(' · ')}</div>` },
+          ...keys.map(k => ({ h: scorerName(k), cls: 'score-cell', v: r => scoreBar(r.avg_scores[k]) })),
+          { h: 'Items', cls: 'num', v: r => `${r.items}${r.failed ? `<div class="neg small">${r.failed} failed</div>` : ''}` },
+          { h: 'Cost', cls: 'num', v: r => costOf(r.cost, r.input_tokens || r.output_tokens) },
+          { h: 'Avg latency', cls: 'num', v: r => r.avg_latency_s == null ? DASH : fmtMs(r.avg_latency_s * 1000) },
+          { h: 'Created', cls: 'num', v: r => fmtWhen(r.created_at) },
+        ],
+      })}</section>
+      <section class="panel"><div class="panel-head"><h2>By dataset</h2><span class="end muted" style="font-size:12px">Score = mean of all scorers</span></div>${table({
+        rows: board, href: b => 'datasets&dataset=' + encodeURIComponent(b.name), empty: '',
+        cols: [
+          { h: 'Dataset', v: b => `<a class="primary-link" href="#datasets&dataset=${encodeURIComponent(b.name)}">${esc(b.name)}</a>` },
+          { h: 'Runs', cls: 'num', v: b => b.runs },
+          { h: 'Best run', v: b => b.best ? `<a href="#experiments&run=${b.best.id}">${esc(b.best.name)}</a>` : DASH },
+          { h: 'Best score', cls: 'score-cell', v: b => scoreBar(b.best && overall(b.best)) },
+          { h: 'Latest run', v: b => `<a href="#experiments&run=${b.latest.id}">${esc(b.latest.name)}</a>` },
+          { h: 'Latest vs previous', cls: 'num', v: b => b.prev ? delta(overall(b.latest), overall(b.prev)) : '<span class="muted">first run</span>' },
+        ],
+      })}</section>`
+      : `<section class="panel"><div class="empty"><h3>No experiments yet</h3><p>Open a dataset and use <b>Run an experiment</b>, or score your app from code with <span class="mono">klepsydra.run_experiment(dataset, task, [klepsydra.exact_match, klepsydra.llm_judge()])</span>.</p></div></section>`));
+    $('#dsFilter').onchange = (e) => { location.hash = 'experiments' + (e.target.value ? '&ds=' + encodeURIComponent(e.target.value) : ''); };
+  },
+
+  async admin() {
+    const [projects, users] = await Promise.all([api('/admin/projects'), api('/admin/users')]);
+    const checks = (u) => multiSelect({ name: 'p', label: 'Projects', none: 'No projects', search: true, options: projects.map(p => ({ value: p.id, label: p.name })), selected: u ? u.projects : [] });
+    const role = (u) => `<select name="role" aria-label="Role"><option value="member">Member</option><option value="admin" ${u?.is_admin ? 'selected' : ''}>Admin</option></select>`;
+    const key = flash; flash = null;
+    render(pageHead('Admin', { sub: 'Projects are tenants: each has its own API keys and data. Users see only the projects given to them; admins see all.' }) + `
+      ${key ? `<div class="callout"><p>New API key for <b>${esc(key.name)}</b>. Copy it now: it is not shown again.</p>
+        <div class="secret"><code>${esc(key.key)}</code><button class="btn sm" data-copy="${esc(key.key)}">${icon('copy')}Copy</button></div></div>` : ''}
+      <section class="panel">
+        <div class="panel-head"><h2>Projects</h2><form class="end form-row" id="newProject"><input name="name" placeholder="New project name" required aria-label="New project name"><button class="btn primary">${icon('plus')}Create</button></form></div>
+        ${table({ rows: projects, empty: '<h3>No projects yet</h3>', cols: [
+          { h: 'Name', v: p => `<span class="primary-link">${esc(p.name)}</span>` },
+          { h: 'Project id', cls: 'id', v: p => `${p.id} <button class="btn ghost sm icon" data-copy="${p.id}" aria-label="Copy project id">${icon('copy')}</button>` },
+          { h: 'Created', cls: 'num', v: p => fmtWhen(p.created_at) },
+          { h: '', cls: 'num', v: p => `<button class="btn sm" data-key="${p.id}" data-name="${esc(p.name)}">New API key</button>` },
+        ] })}
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Users</h2></div>
+        <form class="panel-body form-row" id="newUser" style="border-bottom:1px solid var(--seam)">
+          <label class="field"><span>Email</span><input name="email" type="email" required placeholder="name@company.com"></label>
+          <label class="field"><span>Name</span><input name="name" placeholder="Optional"></label>
+          <label class="field"><span>Password</span><input name="password" type="password" placeholder="Optional, 8+ characters" autocomplete="new-password"></label>
+          <label class="field"><span>Role</span>${role(null)}</label>
+          <div class="field"><span>Projects</span>${projects.length ? checks(null) : '<span class="muted" style="height:32px;line-height:32px">Create a project first.</span>'}</div>
+          <button class="btn primary">${icon('plus')}Add user</button>
+        </form>
+        ${table({ rows: users, empty: '<h3>No users</h3>', cols: [
+          { h: 'User', v: u => `<div class="primary-link">${esc(u.email)}</div>${u.name ? `<div class="muted" style="font-size:12px">${esc(u.name)}</div>` : ''}` },
+          { h: 'Password', v: u => u.has_password ? 'Set' : DASH },
+          { h: 'Role', v: u => role(u) },
+          { h: 'Projects', v: u => checks(u) },
+          { h: '', v: u => `<div class="user-actions" data-user="${u.id}"><button class="btn sm" data-act="save">Save</button><button class="btn sm" data-act="password">Set password</button><button class="btn sm danger" data-act="delete">Delete</button></div>` },
+        ] })}
+      </section>`);
+    const ids = (root) => $$('input[name=p]:checked', root).map(c => c.value);
+    const guard = (fn) => async (ev) => { ev.preventDefault(); try { await fn(ev); } catch (e) { toast(e.message, true); } };
+    $('#newProject').onsubmit = guard(async (ev) => {
+      const r = await api('/admin/projects', 'POST', formData(ev.target));
+      await loadMe(); flash = { name: r.name, key: r.api_key }; route();
+    });
+    $$('[data-key]').forEach(b => b.onclick = guard(async () => {
+      const r = await api(`/admin/projects/${b.dataset.key}/keys`, 'POST', {});
+      flash = { name: b.dataset.name, key: r.api_key }; route();
+    }));
+    $('#newUser').onsubmit = guard(async (ev) => {
+      const f = ev.target, d = formData(f);
+      await api('/admin/users', 'POST', { email: d.email, name: d.name || null, password: d.password || null, is_admin: f.role.value === 'admin', project_ids: ids(f) });
+      toast('Added ' + d.email); route();
+    });
+    $$('[data-act]').forEach(b => b.onclick = guard(async () => {
+      const box = b.closest('[data-user]'), tr = b.closest('tr'), id = box.dataset.user, act = b.dataset.act;
+      if (act === 'save') { await api(`/admin/users/${id}`, 'PUT', { is_admin: $('[name=role]', tr).value === 'admin', project_ids: ids(tr) }); toast('Saved'); await loadMe(); return route(); }
+      if (act === 'delete') { if (!confirm('Delete this user? They lose access at once.')) return; await api(`/admin/users/${id}`, 'DELETE'); toast('User deleted'); return route(); }
+      if (tr.nextElementSibling?.classList.contains('pw-row')) return tr.nextElementSibling.remove();
+      const row = document.createElement('tr');
+      row.className = 'pw-row';
+      row.innerHTML = `<td colspan="5"><form class="form-row"><input type="password" name="pw" placeholder="New password, 8+ characters" autocomplete="new-password" required minlength="8" aria-label="New password"><button class="btn primary sm">Set password</button><button type="button" class="btn ghost sm">Cancel</button></form></td>`;
+      tr.after(row);
+      $('input', row).focus();
+      $('button[type=button]', row).onclick = () => row.remove();
+      $('form', row).onsubmit = guard(async (ev) => { await api(`/admin/users/${id}`, 'PUT', { password: ev.target.pw.value }); toast('Password set'); route(); });
+    }));
+  },
+};
+
+function onboarding() {
+  const host = location.origin;
+  return `<h3>No traces in this project yet</h3><p>Point the Python SDK at this server and every LangChain or LangGraph run is traced.</p>
+    <div class="onboard"><pre class="code"><span class="c"># shell</span>
+pip install ./sdk/python
+export KLEPSYDRA_HOST=${esc(host)}
+export KLEPSYDRA_API_KEY=ak_…   <span class="c"># an admin creates one under Admin</span>
+
+<span class="c"># python</span>
+<span class="j-key">import</span> klepsydra
+klepsydra.init()</pre></div>`;
+}
+
+/* ---------------- sign-in ---------------- */
+async function signinView(mode = 'signin') {
+  const { method, signup } = await api('/auth/config');
+  const err = new URLSearchParams(location.hash.slice(1)).get('login_error');
+  const creating = mode === 'signup';
+  const codeField = `<label class="field" hidden id="codeField"><span>6-digit code from your email</span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>`;
+  let body, title = creating ? 'Create an account' : 'Sign in', foot;
+  if (method === 'azure') {
+    body = `<a class="btn block ms" href="/auth/azure/login"><svg viewBox="0 0 21 21" aria-hidden="true"><path fill="#f25022" d="M1 1h9v9H1z"/><path fill="#7fba00" d="M11 1h9v9h-9z"/><path fill="#00a4ef" d="M1 11h9v9H1z"/><path fill="#ffb900" d="M11 11h9v9h-9z"/></svg>Sign in with Microsoft</a>`;
+    foot = 'Use your work account. An admin adds you to Klepsydra first.';
+  } else if (method === 'otp') {
+    body = `<form id="otp">
+      <label class="field"><span>Email</span><input name="email" type="email" required autocomplete="email"></label>${codeField}
+      <button class="btn primary block">${icon('mail')}Email me a code</button></form>`;
+    foot = 'New here? The same code creates your account. An admin then adds you to a project.';
+  } else if (creating) {
+    body = `<form id="signup">
+      <label class="field"><span>Email</span><input name="email" type="email" required autocomplete="email"></label>${codeField}
+      <div id="pwFields" hidden style="display:grid;gap:12px">
+        <label class="field"><span>Name <i style="font-style:normal;color:var(--muted)">(optional)</i></span><input name="name" autocomplete="name"></label>
+        <label class="field"><span>New password, 8+ characters</span><input name="password" type="password" minlength="8" autocomplete="new-password"></label>
+      </div>
+      <button class="btn primary block">${icon('mail')}Email me a code</button></form>`;
+    foot = `<a href="#" id="toSignin">Back to sign in</a>`;
+  } else {
+    body = `<form id="pw">
+      <label class="field"><span>Email</span><input name="email" type="email" required autocomplete="username"></label>
+      <label class="field"><span>Password</span><input name="password" type="password" required autocomplete="current-password"></label>
+      <button class="btn primary block">Sign in</button></form>`;
+    foot = signup ? `No account, or forgot your password? <a href="#" id="toSignup">Create one or reset it</a>` : 'Ask an admin for an account.';
+  }
+  $('#signin').innerHTML = `<div class="signin"><div class="signin-card">
+    <div class="signin-mark"><svg class="i"><use href="#i-mark"/></svg>Klepsydra</div>
+    <h1>${title}</h1><p class="sub" style="margin:0">${creating ? 'We email you a code to confirm the address. An admin then adds you to a project.' : 'Traces, prompts and experiments for your LLM apps.'}</p>
+    <div class="panel"><p id="msg" class="form-msg" role="alert"></p>${body}</div>
+    <p class="signin-foot">${foot}</p></div></div>`;
+  const msg = (text, kind) => { const m = $('#msg'); m.textContent = text; m.className = 'form-msg ' + (kind || ''); m.style.marginBottom = text ? '12px' : ''; };
+  if (err && !creating) msg(err, 'err');
+  const done = async () => { history.replaceState(null, '', location.pathname); await loadMe(); route(); };
+  const busy = (form, on) => { $('button', form).disabled = on; };
+  const go = (id, m) => { const a = $('#' + id); if (a) a.onclick = (ev) => { ev.preventDefault(); signinView(m); }; };
+  go('toSignup', 'signup'); go('toSignin', 'signin');
+  // Two-step forms: first submit emails a code, the second verifies it (and, for sign-up, sets the password).
+  const twoStep = (form, request, verify, reveal) => form && (form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const d = formData(form), code = $('#codeField');
+    busy(form, true);
+    try {
+      if (code.hidden) {
+        msg((await api(request, 'POST', { email: d.email })).message, 'ok');
+        code.hidden = false; form.code.required = true; reveal?.(); form.email.readOnly = true; form.code.focus();
+        $('button', form).innerHTML = creating ? 'Create account' : 'Sign in';
+      } else { await api(verify, 'POST', d); await done(); }
+    } catch (e) { msg(e.message, 'err'); } finally { busy(form, false); }
+  });
+  twoStep($('#otp'), '/auth/otp/request', '/auth/otp/verify');
+  twoStep($('#signup'), '/auth/signup/request', '/auth/signup', () => { $('#pwFields').hidden = false; $('#signup').password.required = true; });
+  if ($('#pw')) $('#pw').onsubmit = async (ev) => {
+    ev.preventDefault(); busy(ev.target, true);
+    try { await api('/auth/password', 'POST', formData(ev.target)); await done(); } catch (e) { msg(e.message, 'err'); } finally { busy(ev.target, false); }
+  };
+}
+
+async function loadMe() {
+  try { me = await api('/auth/me'); } catch { me = null; return; }
+  const sel = $('#project'), saved = localStorage.getItem('klepsydra_project');
+  sel.innerHTML = me.projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('') || '<option value="">No projects</option>';
+  if (me.projects.some(p => p.id === saved)) sel.value = saved;
+  localStorage.setItem('klepsydra_project', sel.value);
+  $('#email').textContent = me.email;
+  $('#role').textContent = me.is_admin ? 'Admin' : 'Member';
+  $('#avatar').textContent = (me.name || me.email).replace(/[^a-z0-9]/gi, ' ').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  $('nav [data-tab=admin]').hidden = !me.is_admin;
+}
+
+async function route() {
+  if (!me) await loadMe();
+  $('#shell').hidden = !me;
+  $('#signin').hidden = !!me;
+  if (!me) return signinView().catch(e => { $('#signin').innerHTML = `<p class="form-msg err" style="padding:24px">${esc(e.message)}</p>`; });
+  const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+  const view = Object.keys(q).find(k => views[k]) || 'traces';
+  const tab = view === 'trace' ? 'traces' : view;
+  $$('nav [data-tab]').forEach(a => a.toggleAttribute('aria-current', false));
+  $(`nav [data-tab=${tab}]`)?.setAttribute('aria-current', 'page');
+  document.title = tab[0].toUpperCase() + tab.slice(1) + ' · Klepsydra';
+  if (view !== 'admin' && !me.projects.length) return render(`<div class="empty"><h3>You have no projects yet</h3><p>Ask an admin to add you to a project.</p></div>`);
+  $('#app').innerHTML = '<div class="loading">Loading…</div>';
+  try { await views[view](q); $('#app').scrollTop = 0; } catch (e) {
+    if (e instanceof AuthError) { me = null; return route(); }
+    render(`<div class="callout err"><p><b>Could not load this page.</b></p><p style="margin:0">${esc(e.message)}</p></div>`);
+  }
+}
+$('#project').onchange = () => { localStorage.setItem('klepsydra_project', $('#project').value); location.hash = 'traces'; route(); };
+$('#logout').onclick = async () => { await api('/auth/logout', 'POST', {}); me = null; history.replaceState(null, '', location.pathname); route(); };
+window.onhashchange = route;
+route();
+</script>
+</body>
+</html>
