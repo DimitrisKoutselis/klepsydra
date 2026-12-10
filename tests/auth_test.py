@@ -84,7 +84,16 @@ if METHOD == "password":
     s, h, _ = call("POST", "/auth/password", {"email": alice.upper(), "password": "alice-pass-1"})
     assert s == 200, s
     ca = session_cookie(h)
+    # an admin-set password is temporary: nothing works until alice replaces it
+    assert call("GET", "/auth/me", cookie=ca)[2]["must_change_password"] is True
+    assert call("GET", "/v1/traces", cookie=ca, headers={"X-Klepsydra-Project": p1})[0] == 403
+    assert call("POST", "/auth/change-password", {"password": "alice-pass-1"}, cookie=ca)[0] == 400  # same as before
+    assert call("POST", "/auth/change-password", {"password": "short"}, cookie=ca)[0] == 400
+    assert call("POST", "/auth/change-password", {"password": "alice-own-2"}, cookie=ca)[0] == 200
+    assert call("POST", "/auth/change-password", {"password": "alice-own-3"}, cookie=ca)[0] == 400  # nothing pending now
+    assert call("POST", "/auth/password", {"email": alice, "password": "alice-pass-1"})[0] == 401
     me = call("GET", "/auth/me", cookie=ca)[2]
+    assert me["must_change_password"] is False
     assert me["email"] == alice and not me["is_admin"] and [p["id"] for p in me["projects"]] == [p1], me
     assert call("GET", "/v1/traces", cookie=ca, headers={"X-Klepsydra-Project": p1})[0] == 200
     assert call("GET", "/v1/traces", cookie=ca, headers={"X-Klepsydra-Project": p2})[0] == 403
