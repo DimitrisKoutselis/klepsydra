@@ -5,6 +5,9 @@
 mod auth;
 mod ch;
 mod experiments;
+mod gelf;
+mod logs;
+mod transfer;
 
 use auth::{Admin, Project};
 use axum::{
@@ -54,6 +57,8 @@ async fn main() {
     eprintln!("experiment model: {}", if llm.is_some() { "configured" } else { "off (set LLM_BASE_URL or AZURE_OPENAI_ENDPOINT)" });
     let st = AppState { db, ch, http, auth, admin_hash, keys: Default::default(), llm };
 
+    gelf::start(st.clone()).await;
+
     let app = Router::new()
         .route("/", get(|| async { Html(include_str!("../ui/index.html")) }))
         .route("/health", get(|| async { "ok" }))
@@ -61,6 +66,7 @@ async fn main() {
         .route("/auth/me", get(auth::me))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/password", post(auth::login_password))
+        .route("/auth/change-password", post(auth::change_password))
         .route("/auth/otp/request", post(auth::otp_request))
         .route("/auth/otp/verify", post(auth::otp_verify))
         .route("/auth/signup/request", post(auth::signup_request))
@@ -71,7 +77,12 @@ async fn main() {
         .route("/admin/projects/{id}/keys", post(create_key))
         .route("/admin/users", get(auth::list_users).post(auth::create_user))
         .route("/admin/users/{id}", put(auth::update_user).delete(auth::delete_user))
+        .route("/admin/export", get(transfer::download))
+        .route("/admin/import", post(transfer::import))
+        .route("/admin/transfer", post(transfer::transfer))
+        .route("/admin/pull", post(transfer::pull))
         .route("/v1/ingest", post(ch::ingest))
+        .route("/v1/logs", get(logs::list).post(logs::ingest))
         .route("/v1/llm", get(experiments::llm_info))
         .route("/v1/judge", post(experiments::judge_one))
         .route("/v1/datasets/{name}/experiments", post(experiments::start))

@@ -159,22 +159,33 @@ fn read_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 pub struct User {
     pub id: Uuid,
     pub is_admin: bool,
+    /// Signed in with a password an admin set: only /auth/me, /auth/change-password and logout work until it is replaced.
+    pub must_change_password: bool,
 }
 
 impl FromRequestParts<AppState> for User {
     type Rejection = ApiError;
     async fn from_request_parts(parts: &mut Parts, st: &AppState) -> Result<Self, ApiError> {
         let token = read_cookie(&parts.headers, SESSION_COOKIE).ok_or_else(not_signed_in)?;
-        let (id, is_admin): (Uuid, bool) = sqlx::query_as(
-            "select u.id, u.is_admin from login_sessions s join users u on u.id = s.user_id where s.hash = $1 and s.expires_at > now()",
+        let (id, is_admin, must_change_password): (Uuid, bool, bool) = sqlx::query_as(
+            "select u.id, u.is_admin, u.must_change_password from login_sessions s join users u on u.id = s.user_id
+             where s.hash = $1 and s.expires_at > now()",
         )
         .bind(sha(token)).fetch_optional(&st.db).await?.ok_or_else(not_signed_in)?;
-        Ok(User { id, is_admin })
+        Ok(User { id, is_admin, must_change_password })
     }
 }
 
 fn not_signed_in() -> ApiError {
     ApiError(StatusCode::UNAUTHORIZED, "not signed in".into())
+}
+
+/// A signed-in user who still has to replace an admin-set password gets nothing else.
+fn needs_new_password(user: &User) -> Result<(), ApiError> {
+    if user.must_change_password {
+        return Err(ApiError(StatusCode::FORBIDDEN, "change your password first".into()));
+    }
+    Ok(())
 }
 
 /// The tenant a /v1 request acts on: from a project API key, or from a signed-in user's X-Klepsydra-Project header.
@@ -196,6 +207,7 @@ impl FromRequestParts<AppState> for Project {
             return Ok(Project(id));
         }
         let user = User::from_request_parts(parts, st).await?;
+        needs_new_password(&user)?;
         let project: Uuid = parts.headers.get("x-klepsydra-project").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok())
             .ok_or_else(|| bad("X-Klepsydra-Project header required"))?;
         let allowed: bool = user.is_admin || sqlx::query_scalar("select exists(select 1 from memberships where user_id = $1 and project_id = $2)")
@@ -223,6 +235,7 @@ impl FromRequestParts<AppState> for Admin {
             };
         }
         let user = User::from_request_parts(parts, st).await?;
+        needs_new_password(&user)?;
         if !user.is_admin {
             return Err(ApiError(StatusCode::FORBIDDEN, "admins only".into()));
         }
@@ -252,6 +265,7 @@ pub async fn config(State(st): State<AppState>) -> R {
 pub async fn me(user: User, State(st): State<AppState>) -> R {
     let v = sqlx::query_scalar(
         r#"select json_build_object('id', u.id, 'email', u.email, 'name', u.name, 'is_admin', u.is_admin,
+                  'must_change_password', u.must_change_password,
                   'projects', coalesce((select json_agg(json_build_object('id', p.id, 'name', p.name) order by p.name)
                                         from projects p
                                         where u.is_admin or exists(select 1 from memberships m where m.user_id = u.id and m.project_id = p.id)), '[]'))
@@ -411,7 +425,8 @@ pub async fn signup(State(st): State<AppState>, Json(b): Json<Signup>) -> Result
     let name = b.name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
     let id: Uuid = sqlx::query_scalar(
         "insert into users (email, name, password_hash) values ($1, $2, $3)
-         on conflict (email) do update set password_hash = excluded.password_hash, name = coalesce(users.name, excluded.name) returning id",
+         on conflict (email) do update set password_hash = excluded.password_hash, must_change_password = false,
+                                           name = coalesce(users.name, excluded.name) returning id",
     )
     .bind(&email).bind(name).bind(hash).fetch_one(&st.db).await?;
     st.auth.failures.lock().unwrap().remove(&email);
@@ -543,8 +558,10 @@ pub async fn create_user(_: Admin, State(st): State<AppState>, Json(b): Json<Use
     let email = b.email.as_deref().map(|e| e.trim().to_lowercase()).filter(|e| e.contains('@')).ok_or_else(|| bad("valid email required"))?;
     let hash = password_hash(b.password).await?;
     let mut tx = st.db.begin().await?;
-    let id: Uuid = sqlx::query_scalar("insert into users (email, name, password_hash, is_admin) values ($1, $2, $3, $4) returning id")
-        .bind(&email).bind(&b.name).bind(&hash).bind(b.is_admin.unwrap_or(false)).fetch_one(&mut *tx).await?;
+    let id: Uuid = sqlx::query_scalar(
+        "insert into users (email, name, password_hash, is_admin, must_change_password) values ($1, $2, $3, $4, $3 is not null) returning id",
+    )
+    .bind(&email).bind(&b.name).bind(&hash).bind(b.is_admin.unwrap_or(false)).fetch_one(&mut *tx).await?;
     sqlx::query("insert into memberships (user_id, project_id) select $1, unnest($2::uuid[])")
         .bind(id).bind(b.project_ids.unwrap_or_default()).execute(&mut *tx).await?;
     tx.commit().await?;
@@ -558,9 +575,12 @@ pub async fn update_user(admin: Admin, State(st): State<AppState>, Path(id): Pat
     let hash = password_hash(b.password).await?;
     let mut tx = st.db.begin().await?;
     let n = sqlx::query(
-        "update users set name = coalesce($2, name), password_hash = coalesce($3, password_hash), is_admin = coalesce($4, is_admin) where id = $1",
+        "update users set name = coalesce($2, name), password_hash = coalesce($3, password_hash), is_admin = coalesce($4, is_admin),
+                          must_change_password = case when $3::text is null then must_change_password else $5 end
+         where id = $1",
     )
-    .bind(id).bind(&b.name).bind(&hash).bind(b.is_admin).execute(&mut *tx).await?.rows_affected();
+    // an admin resetting someone else's password hands out a temporary one; their own is final
+    .bind(id).bind(&b.name).bind(&hash).bind(b.is_admin).bind(admin.user != Some(id)).execute(&mut *tx).await?.rows_affected();
     if n == 0 {
         return Err(ApiError(StatusCode::NOT_FOUND, "user not found".into()));
     }
@@ -569,6 +589,30 @@ pub async fn update_user(admin: Admin, State(st): State<AppState>, Path(id): Pat
         sqlx::query("insert into memberships (user_id, project_id) select $1, unnest($2::uuid[])").bind(id).bind(projects).execute(&mut *tx).await?;
     }
     tx.commit().await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+pub struct NewPassword {
+    password: String,
+}
+
+/// Replaces the admin-set password of the signed-in user. Only while a change is pending: without the current
+/// password, an open session must not be enough to change it at any other time.
+pub async fn change_password(user: User, State(st): State<AppState>, Json(b): Json<NewPassword>) -> R {
+    if !user.must_change_password {
+        return Err(bad("no password change is pending"));
+    }
+    let old: Option<String> = sqlx::query_scalar("select password_hash from users where id = $1").bind(user.id).fetch_one(&st.db).await?;
+    let pw = b.password.clone();
+    if let Some(old) = old {
+        if tokio::task::spawn_blocking(move || verify_password(&pw, &old)).await.map_err(internal)? {
+            return Err(bad("choose a password different from the one the admin gave you"));
+        }
+    }
+    let hash = password_hash(Some(b.password)).await?;
+    sqlx::query("update users set password_hash = $2, must_change_password = false where id = $1")
+        .bind(user.id).bind(hash).execute(&st.db).await?;
     Ok(Json(json!({ "ok": true })))
 }
 

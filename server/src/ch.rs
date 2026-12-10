@@ -69,10 +69,35 @@ impl Ch {
             }
         }
         ch.send(SCHEMA.into(), None, &[], true).await.expect("cannot create the ClickHouse schema");
+        ch.send(crate::logs::SCHEMA.into(), None, &[], true).await.expect("cannot create the ClickHouse logs table");
         ch
     }
 
-    async fn send(&self, body: String, query: Option<&str>, params: &[(&str, String)], use_db: bool) -> Result<String, ApiError> {
+    /// Streams a SELECT's JSONEachRow output without buffering it: exports read whole projects this way.
+    pub(crate) async fn stream(&self, sql: &str, params: &[(&str, String)]) -> Result<reqwest::Response, ApiError> {
+        let r = self.http.post(&self.url).query(&self.query_params(None, params, true))
+            .header("X-ClickHouse-User", &self.user).header("X-ClickHouse-Key", &self.password)
+            .body(format!("{sql} FORMAT JSONEachRow")).send().await.map_err(internal)?;
+        if !r.status().is_success() {
+            return Err(internal(format!("clickhouse: {}", r.text().await.unwrap_or_default())));
+        }
+        Ok(r)
+    }
+
+    pub(crate) async fn send(&self, body: String, query: Option<&str>, params: &[(&str, String)], use_db: bool) -> Result<String, ApiError> {
+        let q = self.query_params(query, params, use_db);
+        let r = self.http.post(&self.url).query(&q)
+            .header("X-ClickHouse-User", &self.user).header("X-ClickHouse-Key", &self.password)
+            .body(body).send().await.map_err(internal)?;
+        let ok = r.status().is_success();
+        let text = r.text().await.map_err(internal)?;
+        if !ok {
+            return Err(internal(format!("clickhouse: {text}")));
+        }
+        Ok(text)
+    }
+
+    fn query_params(&self, query: Option<&str>, params: &[(&str, String)], use_db: bool) -> Vec<(String, String)> {
         let mut q: Vec<(String, String)> = vec![
             ("date_time_input_format".into(), "best_effort".into()),
             ("date_time_output_format".into(), "iso".into()),
@@ -88,18 +113,10 @@ impl Ch {
             q.push(("wait_for_async_insert".into(), "1".into()));
         }
         q.extend(params.iter().map(|(k, v)| (format!("param_{k}"), v.clone())));
-        let r = self.http.post(&self.url).query(&q)
-            .header("X-ClickHouse-User", &self.user).header("X-ClickHouse-Key", &self.password)
-            .body(body).send().await.map_err(internal)?;
-        let ok = r.status().is_success();
-        let text = r.text().await.map_err(internal)?;
-        if !ok {
-            return Err(internal(format!("clickhouse: {text}")));
-        }
-        Ok(text)
+        q
     }
 
-    async fn rows(&self, sql: &str, params: &[(&str, String)]) -> Result<Vec<Value>, ApiError> {
+    pub(crate) async fn rows(&self, sql: &str, params: &[(&str, String)]) -> Result<Vec<Value>, ApiError> {
         let text = self.send(format!("{sql} FORMAT JSONEachRow"), None, params, true).await?;
         text.lines().filter(|l| !l.is_empty()).map(|l| serde_json::from_str(l).map_err(internal)).collect()
     }
