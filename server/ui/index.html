@@ -1286,7 +1286,8 @@ async function route() {
   if (view !== 'admin' && !me.projects.length) return render(`<div class="empty"><h3>You have no projects yet</h3><p>Ask an admin to add you to a project.</p></div>`);
   $('#app').innerHTML = '<div class="loading">Loading…</div>';
   try { await views[view](q); $('#app').scrollTop = 0; } catch (e) {
-    if (e instanceof AuthError) { me = null; return route(); }
+    // also when an admin set this user's password while they were already signed in: reload me to show the change screen
+    if (e instanceof AuthError || e.message === 'change your password first') { me = null; return route(); }
     render(`<div class="callout err"><p><b>Could not load this page.</b></p><p style="margin:0">${esc(e.message)}</p></div>`);
   }
 }
