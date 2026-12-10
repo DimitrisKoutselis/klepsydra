@@ -2,7 +2,7 @@
 
 Python SDK for [Klepsydra](https://github.com/DimitrisKoutselis/klepsydra): tracing, prompts, datasets and
 experiments for LangChain / LangGraph apps. It needs a running Klepsydra server
-(`docker pull dimitriskoutselis/klepsydra`, see the main repository).
+(`docker pull dimitriskoytselis/klepsydra`, see the main repository).
 
 ```sh
 pip install "klepsydra[langchain]"

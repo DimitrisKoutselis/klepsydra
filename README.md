@@ -14,7 +14,7 @@ One Rust binary (~80 MB image, ~90 MB RAM). Traces go to ClickHouse; tenants, us
 
 ```sh
 cp .env.example .env          # set the passwords and KLEPSYDRA_ADMIN_EMAIL / KLEPSYDRA_ADMIN_PASSWORD
-docker compose up -d          # pulls dimitriskoutselis/klepsydra; add --build to build this checkout instead
+docker compose up -d          # pulls dimitriskoytselis/klepsydra; add --build to build this checkout instead
                               # UI and API on http://localhost:3000
 ```
 
