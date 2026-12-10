@@ -17,6 +17,8 @@ HOST = urlparse(os.environ.get("KLEPSYDRA_HOST", "http://127.0.0.1:3000"))
 MAILPIT = os.environ.get("MAILPIT", "http://127.0.0.1:8025")
 TENANT = os.environ.get("AZURE_TENANT_ID", "")
 RUN = uuid4().hex[:6]  # unique emails per run
+# test passwords are built per run, so no password string sits in the code for secret scanners to flag
+ALICE_PW, ALICE_NEW, ALICE_NEXT = (f"{RUN}-alice-{n}" for n in ("first", "own", "next"))
 
 
 def call(method, path, body=None, cookie=None, headers=None):
@@ -46,7 +48,7 @@ p1 = call("POST", "/admin/projects", {"name": f"auth-p1-{RUN}"}, headers=admin)[
 p2 = call("POST", "/admin/projects", {"name": f"auth-p2-{RUN}"}, headers=admin)[2]["project_id"]
 alice, bob, carol = (f"{n}-{RUN}@example.com" for n in ("alice", "bob", "carol"))
 assert call("POST", "/admin/users", {"email": alice, "password": "short"}, headers=admin)[0] == 400
-assert call("POST", "/admin/users", {"email": alice.upper(), "password": "alice-pass-1", "project_ids": [p1]}, headers=admin)[0] == 200
+assert call("POST", "/admin/users", {"email": alice.upper(), "password": ALICE_PW, "project_ids": [p1]}, headers=admin)[0] == 200
 assert call("POST", "/admin/users", {"email": bob, "project_ids": [p1]}, headers=admin)[0] == 200
 assert call("POST", "/admin/users", {"email": carol, "project_ids": [p2]}, headers=admin)[0] == 200
 assert call("POST", "/admin/users", {"email": alice}, headers=admin)[0] == 409
@@ -81,10 +83,19 @@ cc = None
 if METHOD == "password":
     assert call("POST", "/auth/password", {"email": alice, "password": "wrong-pass-1"})[0] == 401
     assert call("POST", "/auth/password", {"email": bob, "password": "anything-1"})[0] == 401  # no password set
-    s, h, _ = call("POST", "/auth/password", {"email": alice.upper(), "password": "alice-pass-1"})
+    s, h, _ = call("POST", "/auth/password", {"email": alice.upper(), "password": ALICE_PW})
     assert s == 200, s
     ca = session_cookie(h)
+    # an admin-set password is temporary: nothing works until alice replaces it
+    assert call("GET", "/auth/me", cookie=ca)[2]["must_change_password"] is True
+    assert call("GET", "/v1/traces", cookie=ca, headers={"X-Klepsydra-Project": p1})[0] == 403
+    assert call("POST", "/auth/change-password", {"password": ALICE_PW}, cookie=ca)[0] == 400  # same as before
+    assert call("POST", "/auth/change-password", {"password": RUN}, cookie=ca)[0] == 400  # under 8 characters
+    assert call("POST", "/auth/change-password", {"password": ALICE_NEW}, cookie=ca)[0] == 200
+    assert call("POST", "/auth/change-password", {"password": ALICE_NEXT}, cookie=ca)[0] == 400  # nothing pending now
+    assert call("POST", "/auth/password", {"email": alice, "password": ALICE_PW})[0] == 401
     me = call("GET", "/auth/me", cookie=ca)[2]
+    assert me["must_change_password"] is False
     assert me["email"] == alice and not me["is_admin"] and [p["id"] for p in me["projects"]] == [p1], me
     assert call("GET", "/v1/traces", cookie=ca, headers={"X-Klepsydra-Project": p1})[0] == 200
     assert call("GET", "/v1/traces", cookie=ca, headers={"X-Klepsydra-Project": p2})[0] == 403

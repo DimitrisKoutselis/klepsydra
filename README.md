@@ -175,7 +175,7 @@ On Windows with Podman, use `127.0.0.1`, not `localhost`: connections to `::1` c
 - Session and run aggregates are computed on read (`FINAL` in ClickHouse); add rollups at very large scale.
 - The ClickHouse table is created at startup with `CREATE TABLE IF NOT EXISTS`; schema changes will need migrations.
 - API keys cannot be revoked yet (the server caches them in memory).
-- Users cannot change their own password; an admin sets it.
+- A password an admin sets (for a new user or as a reset) is temporary: at the next sign-in the user must choose a new one before anything else works. Apart from that, users change their password only through "Create one or reset it", which needs SMTP.
 - `run_experiment` takes a sync task; wrap async graphs with `asyncio.run`.
 
 ## Licence

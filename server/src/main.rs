@@ -61,6 +61,7 @@ async fn main() {
         .route("/auth/me", get(auth::me))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/password", post(auth::login_password))
+        .route("/auth/change-password", post(auth::change_password))
         .route("/auth/otp/request", post(auth::otp_request))
         .route("/auth/otp/verify", post(auth::otp_verify))
         .route("/auth/signup/request", post(auth::signup_request))
