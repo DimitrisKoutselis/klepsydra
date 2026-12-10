@@ -79,6 +79,9 @@ services:
       OPENAI_API_VERSION: ${OPENAI_API_VERSION:-2024-10-21}
       LLM_DEFAULT_MODEL: ${LLM_DEFAULT_MODEL:-}  # pre-filled model / deployment name
 
+      # ---- Dashboards (cards of diagrams, per role and per user). false leaves the whole feature out. ----
+      KLEPSYDRA_DASHBOARDS: ${KLEPSYDRA_DASHBOARDS:-true}
+
       # ---- Logs ----
       # OpenTelemetry protobuf on POST /v1/logs (JSON is always accepted). false = JSON only.
       KLEPSYDRA_OTLP_PROTOBUF: ${KLEPSYDRA_OTLP_PROTOBUF:-true}

@@ -195,6 +195,32 @@ curl -H "Authorization: Bearer $NEW_ADMIN_TOKEN" --data-binary @backup.ndjson "$
 | POST | `/admin/transfer` | `{"projects": [...], "to": {"kind": "klepsydra\|loki\|elasticsearch\|otlp", "url", "into", "index"}, "headers": {...}, "mode": "copy\|move"}` |
 | POST | `/admin/pull` | `{"from": {"kind": "loki", "url", "query"} \| {"kind": "elasticsearch", "url", "index"}, "into", "hours", "headers"}` |
 
+### Dashboards
+
+The **Dashboards** page holds dashboards made of cards, and each card holds diagrams. A diagram is a number, line,
+stacked area, bars, ranked bars, donut or table. In **Edit** mode you can:
+
+- drag cards and diagrams to move them, or use the arrow buttons;
+- set each card's and diagram's width;
+- build each diagram's data in a dialog with a live preview.
+
+A diagram's data comes from a builder: the source (traces, spans or logs) and a measure (count, tokens, cost, latency
+average/median/p95/p99, errors, error rate, users, sessions). It can be grouped by time or by a field (model, name,
+kind, status, user, session; for logs: level, service, message), split into series and filtered. Diagrams always show
+the project picked on the left. Every chart has a table view, and hovering it shows its values.
+
+**Save card** keeps a card for reuse; **Add a saved card** puts a copy into any dashboard.
+
+**Roles.** Every user has a role that picks the dashboards they start with: `admin` or `member` by their permission,
+or a role an admin made. To make one, use **Role: …** on the Dashboards page, then **New role**. To give one to a user,
+use the Dashboards column on the Admin page. In that role view, admins build the role's default dashboards.
+
+A user who changes a role dashboard gets their own copy; the role's version stays as it is. **Go back to the role's
+version** drops the copy. Users can also make dashboards of their own, which only they see.
+
+The feature is on by default. `KLEPSYDRA_DASHBOARDS=false` leaves it out entirely: no routes and no menu entry.
+Its tables still exist, so turning it back on loses nothing.
+
 ## API
 
 All `/v1` calls take `Authorization: Bearer <project api key>` and only ever see that project's data.
@@ -208,6 +234,11 @@ user's projects.
 | GET | `/v1/traces/{trace_id}` | all spans of a trace |
 | POST | `/v1/logs` | app logs: OTLP (protobuf or JSON), JSON, NDJSON or text lines; gzip accepted |
 | GET | `/v1/logs` | newest first. Filters: `q` (text in message), `level` (comma list), `service`, `trace_id`, `hours`. Paging: `limit`, `offset` |
+| POST | `/v1/query` | dashboards: `{"source": "traces\|spans\|logs", "measure", "by", "split", "hours", "filters": [{"field", "op": "eq\|ne\|contains", "value"}]}` gives `{"rows": [{"x", "s", "y"}], "step"}` |
+| GET, POST | `/v1/dashboards` | a signed-in user's dashboards / create one (`role` for admins: a role's default) |
+| PUT, DELETE | `/v1/dashboards/{id}` | save / delete; saving a role dashboard outside the admin's role view makes the user's copy |
+| GET, POST, DELETE | `/v1/cards`, `/v1/cards/{id}` | saved cards |
+| POST, DELETE | `/admin/roles`, `/admin/roles/{name}` | dashboard roles; `PUT /admin/users/{id}` takes `role` |
 | GET | `/v1/sessions` | sessions with trace count, tokens, cost. Filters: `q` (session id), `since_h` (last activity), `min_cost`. Sort: `sort=session\|traces\|tokens\|cost\|duration\|first\|last`, `dir` (default latest activity first) |
 | GET, POST | `/v1/prompts` | list / create a version |
 | GET | `/v1/prompts/{name}?label=&version=` | one version (default: latest) |
@@ -254,6 +285,8 @@ On Windows with Podman, use `127.0.0.1`, not `localhost`: connections to `::1` c
 - A password an admin sets (for a new user or as a reset) is temporary: at the next sign-in the user must choose a new one before anything else works. Apart from that, users change their password only through "Create one or reset it", which needs SMTP.
 - Transfers run inside the request. A very large one is limited by the proxy's timeout, so for those use export, then import.
 - Docker logs over GELF go to one project, the one in `KLEPSYDRA_GELF_PROJECT`.
+- Dashboard diagrams read traces and logs; experiment scores are not a source yet. A change an admin makes to a role
+  dashboard does not reach users who already have their own copy.
 - `run_experiment` takes a sync task; wrap async graphs with `asyncio.run`.
 
 ## Licence
