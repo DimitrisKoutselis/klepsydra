@@ -81,8 +81,11 @@ with klepsydra.session("chat-42", user_id="u1"):   # or set the session explicit
 ```
 
 Tokens come from the provider's usage report on each LLM response. Cost = tokens × the price of the
-longest matching model prefix (`gpt-4o-mini-2024-07-18` matches `gpt-4o-mini`). A few OpenAI and Anthropic
-prices are seeded; set your own (e.g. Azure deployment names) per project:
+longest matching model prefix (`gpt-6-luna-2026-09-22` matches `gpt-6-luna`). Standard-tier prices for about 80
+common OpenAI, Anthropic, Google, xAI, Mistral and DeepSeek models ship with each release (see `server/migrations`,
+sourced from LiteLLM's price list). Cached-input, batch and long-context discounts are not modelled. A deployment
+name that starts with the model name (`gpt-6-luna-myazure`) is priced as that model; set your own price for any other
+name, or to override a default, per project:
 
 ```sh
 curl -X POST localhost:3000/v1/models -H "Authorization: Bearer ak_..." -H "Content-Type: application/json" \
