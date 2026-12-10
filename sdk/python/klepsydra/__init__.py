@@ -1,7 +1,7 @@
 """Klepsydra SDK: trace LangChain / LangGraph apps and your own functions, fetch prompts, run experiments.
 
     import klepsydra
-    klepsydra.init()                 # reads KLEPSYDRA_HOST and KLEPSYDRA_API_KEY; auto-traces every LangChain/LangGraph run
+    klepsydra.init()                 # reads KLEPSYDRA_HOST and KLEPSYDRA_API_KEY; auto-traces every LangChain/LangGraph run and sends the app's logs
 
     @klepsydra.observe
     def answer(q): ...
@@ -56,11 +56,12 @@ class KlepsydraError(RuntimeError):
 
 
 def init(host: str | None = None, api_key: str | None = None, langchain: bool = True,
-         logs: bool | int = False, service: str | None = None) -> None:
+         logs: bool | int | str | None = None, service: str | None = None) -> None:
     """Configure the client. With langchain=True every LangChain/LangGraph run is traced, no callbacks needed.
 
-    logs=True (or a level such as logging.DEBUG) also sends the app's standard `logging` records, INFO and up by
-    default, tagged with `service` (default: $OTEL_SERVICE_NAME, else the script name)."""
+    It also sends the app's logs: every `logging` record at INFO and up, Python warnings, and uncaught exceptions
+    (main thread and other threads), tagged with `service` (default: $OTEL_SERVICE_NAME, else the script name).
+    logs=False (or KLEPSYDRA_LOGS=false) turns that off; a level (logging.DEBUG, "DEBUG") changes the threshold."""
     global _worker_started
     key = api_key or os.environ.get("KLEPSYDRA_API_KEY")
     if not key:
@@ -73,18 +74,66 @@ def init(host: str | None = None, api_key: str | None = None, langchain: bool = 
             threading.Thread(target=_worker, args=(_log_queue, "/v1/logs", "logs"), name="klepsydra-log-sender", daemon=True).start()
             atexit.register(flush)
             _worker_started = True
-    if logs and not any(isinstance(h, LogHandler) for h in logging.getLogger().handlers):
-        root = logging.getLogger()
-        level = logging.INFO if logs is True else int(logs)
-        root.addHandler(LogHandler(service=service, level=level))
-        if root.level > level or root.level == logging.NOTSET:
-            root.setLevel(level)
+    level = _log_level(os.environ.get("KLEPSYDRA_LOGS", "true") if logs is None else logs)
+    if level is not None and not any(isinstance(h, LogHandler) for h in logging.getLogger().handlers):
+        _capture_logs(LogHandler(service=service, level=level))
     if langchain:
         try:
             from .langchain import instrument
         except ImportError:
             return  # langchain-core not installed: nothing to instrument
         instrument()
+
+
+def _log_level(v) -> int | None:
+    """None when logs are off, else the lowest level sent."""
+    if v is True:
+        return logging.INFO
+    if v is False:
+        return None
+    if isinstance(v, int):
+        return v
+    s = str(v).strip().upper()
+    if s in ("", "0", "FALSE", "OFF", "NO"):
+        return None
+    if s in ("1", "TRUE", "ON", "YES"):
+        return logging.INFO
+    level = logging.getLevelName(s)
+    if not isinstance(level, int):
+        raise KlepsydraError(f"logs: unknown level {v!r}")
+    return level
+
+
+def _capture_logs(handler: LogHandler) -> None:
+    root = logging.getLogger()
+    # lowering the root level must not make the app's own console handlers print more than before
+    shown = root.getEffectiveLevel()
+    for h in root.handlers:
+        if h.level == logging.NOTSET:
+            h.setLevel(shown)
+    root.addHandler(handler)
+    if handler.level < shown:
+        root.setLevel(handler.level)
+    logging.captureWarnings(True)  # warnings.warn(...) arrive as WARNING records of "py.warnings"
+
+    crash = logging.getLogger("uncaught")
+    crash.propagate = False  # Python prints the traceback itself; send it only to Klepsydra
+    crash.addHandler(handler)
+    prev_sys, prev_thread = sys.excepthook, threading.excepthook
+
+    def on_crash(kind, value, tb):
+        if not issubclass(kind, KeyboardInterrupt):
+            crash.critical("uncaught %s: %s", kind.__name__, value, exc_info=(kind, value, tb))
+        prev_sys(kind, value, tb)
+
+    def on_thread_crash(args):
+        if args.exc_type is not SystemExit:
+            crash.critical("uncaught %s in thread %s: %s", args.exc_type.__name__,
+                           getattr(args.thread, "name", "?"), args.exc_value,
+                           exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+        prev_thread(args)
+
+    sys.excepthook, threading.excepthook = on_crash, on_thread_crash
 
 
 def _ensure() -> None:

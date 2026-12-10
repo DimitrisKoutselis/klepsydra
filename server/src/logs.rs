@@ -12,6 +12,7 @@ use axum::{
 use chrono::{DateTime, TimeZone, Utc};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
+use std::sync::LazyLock;
 use uuid::Uuid;
 
 pub const SCHEMA: &str = r#"
@@ -45,14 +46,37 @@ pub(crate) struct LogRow {
     pub span_id: String,
 }
 
+/// OTLP protobuf on /v1/logs, on unless KLEPSYDRA_OTLP_PROTOBUF is false, 0, off or no.
+static PROTOBUF: LazyLock<bool> = LazyLock::new(|| {
+    !matches!(std::env::var("KLEPSYDRA_OTLP_PROTOBUF").unwrap_or_default().to_ascii_lowercase().as_str(), "false" | "0" | "off" | "no")
+});
+
 pub async fn ingest(Project(p): Project, State(st): State<AppState>, headers: HeaderMap, body: Bytes) -> R {
-    let ct = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("");
-    if ct.contains("protobuf") {
-        return Err(ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, "send OTLP as JSON: set the exporter protocol to http/json".into()));
-    }
-    let rows = parse(&body)?;
+    let head = |h| headers.get(h).and_then(|v: &header::HeaderValue| v.to_str().ok()).unwrap_or("");
+    // OpenTelemetry collectors gzip by default
+    let body = if head(header::CONTENT_ENCODING).eq_ignore_ascii_case("gzip") { Bytes::from(gunzip(&body)?) } else { body };
+    let rows = if head(header::CONTENT_TYPE).contains("protobuf") {
+        if !*PROTOBUF {
+            return Err(ApiError(StatusCode::UNSUPPORTED_MEDIA_TYPE, "OTLP protobuf is off on this server (KLEPSYDRA_OTLP_PROTOBUF): set the exporter protocol to http/json".into()));
+        }
+        otlp(&pb::to_json(&body)?)
+    } else {
+        parse(&body)?
+    };
     let n = store(&st, p, rows).await?;
     Ok(Json(json!({ "ingested": n })))
+}
+
+/// Decompressed size is capped so a small gzip bomb cannot fill memory.
+pub(crate) fn gunzip(b: &[u8]) -> Result<Vec<u8>, ApiError> {
+    use std::io::Read;
+    const MAX: u64 = 64 << 20;
+    let mut out = Vec::new();
+    flate2::read::MultiGzDecoder::new(b).take(MAX + 1).read_to_end(&mut out).map_err(|_| bad("the body is not valid gzip"))?;
+    if out.len() as u64 > MAX {
+        return Err(ApiError(StatusCode::PAYLOAD_TOO_LARGE, "the logs are over 64 MB once unzipped".into()));
+    }
+    Ok(out)
 }
 
 pub(crate) async fn store(st: &AppState, p: Uuid, rows: Vec<LogRow>) -> Result<usize, ApiError> {
@@ -96,9 +120,22 @@ pub(crate) fn parse(body: &[u8]) -> Result<Vec<LogRow>, ApiError> {
     Ok(text.lines().filter(|l| !l.trim().is_empty())
         .map(|l| match serde_json::from_str::<Value>(l) {
             Ok(v @ Value::Object(_)) => record(v),
-            _ => record(json!({ "message": l })),
+            _ => line(l, None),
         })
         .collect())
+}
+
+/// A plain text line; its level is read from its first words ("INFO:", "[ERROR]", "2024-… WARN …"), else `fallback`.
+pub(crate) fn line(l: &str, fallback: Option<&str>) -> LogRow {
+    let lead = l.char_indices().nth(64).map_or(l, |(i, _)| &l[..i]);
+    let level = lead.split(|c: char| !c.is_ascii_alphabetic()).filter(|w| !w.is_empty()).take(4)
+        .find_map(|w| match w.to_ascii_uppercase().as_str() {
+            "TRACE" => Some("trace"), "DEBUG" => Some("debug"), "INFO" => Some("info"),
+            "WARN" | "WARNING" => Some("warn"), "ERROR" => Some("error"), "FATAL" | "CRITICAL" | "PANIC" => Some("fatal"),
+            _ => None,
+        })
+        .or(fallback).unwrap_or("info");
+    LogRow { level: level.into(), message: l.to_string(), ..Default::default() }
 }
 
 /// A log record from loosely named JSON fields; unknown fields become attributes.
@@ -168,7 +205,7 @@ fn kv(list: &Value) -> Map<String, Value> {
         .collect()
 }
 
-fn text(v: &Value) -> String {
+pub(crate) fn text(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
         Value::Null => String::new(),
@@ -177,7 +214,7 @@ fn text(v: &Value) -> String {
 }
 
 /// RFC 3339 text, or a number of seconds, milliseconds, microseconds or nanoseconds since 1970 (as JSON or as text).
-fn time(v: &Value) -> Option<DateTime<Utc>> {
+pub(crate) fn time(v: &Value) -> Option<DateTime<Utc>> {
     let n = match v {
         Value::Number(n) => n.as_f64()?,
         Value::String(s) => match s.parse::<f64>() {
@@ -264,6 +301,105 @@ pub async fn list(Project(p): Project, State(st): State<AppState>, Query(q): Que
     Ok(Json(json!({ "logs": logs, "services": services.iter().map(|r| r["service"].clone()).collect::<Vec<_>>() })))
 }
 
+/// OTLP protobuf logs (ExportLogsServiceRequest), only the fields Klepsydra keeps; turned into the OTLP JSON shape
+/// so one mapping serves both encodings.
+mod pb {
+    use super::*;
+    use prost::Message;
+
+    #[derive(Clone, PartialEq, Message)]
+    pub struct Request { #[prost(message, repeated, tag = "1")] pub resource_logs: Vec<ResourceLogs> }
+    #[derive(Clone, PartialEq, Message)]
+    pub struct ResourceLogs {
+        #[prost(message, optional, tag = "1")] pub resource: Option<Resource>,
+        #[prost(message, repeated, tag = "2")] pub scope_logs: Vec<ScopeLogs>,
+    }
+    #[derive(Clone, PartialEq, Message)]
+    pub struct Resource { #[prost(message, repeated, tag = "1")] pub attributes: Vec<KeyValue> }
+    #[derive(Clone, PartialEq, Message)]
+    pub struct ScopeLogs { #[prost(message, repeated, tag = "2")] pub log_records: Vec<LogRecord> }
+    #[derive(Clone, PartialEq, Message)]
+    pub struct LogRecord {
+        #[prost(fixed64, tag = "1")] pub time_unix_nano: u64,
+        #[prost(int32, tag = "2")] pub severity_number: i32,
+        #[prost(string, tag = "3")] pub severity_text: String,
+        #[prost(message, optional, tag = "5")] pub body: Option<AnyValue>,
+        #[prost(message, repeated, tag = "6")] pub attributes: Vec<KeyValue>,
+        #[prost(bytes = "vec", tag = "9")] pub trace_id: Vec<u8>,
+        #[prost(bytes = "vec", tag = "10")] pub span_id: Vec<u8>,
+        #[prost(fixed64, tag = "11")] pub observed_time_unix_nano: u64,
+    }
+    #[derive(Clone, PartialEq, Message)]
+    pub struct KeyValue {
+        #[prost(string, tag = "1")] pub key: String,
+        #[prost(message, optional, tag = "2")] pub value: Option<AnyValue>,
+    }
+    #[derive(Clone, PartialEq, Message)]
+    pub struct AnyValue { #[prost(oneof = "V", tags = "1, 2, 3, 4, 5, 6, 7")] pub value: Option<V> }
+    #[derive(Clone, PartialEq, prost::Oneof)]
+    pub enum V {
+        #[prost(string, tag = "1")] Str(String),
+        #[prost(bool, tag = "2")] Bool(bool),
+        #[prost(int64, tag = "3")] Int(i64),
+        #[prost(double, tag = "4")] Double(f64),
+        #[prost(message, tag = "5")] Array(ArrayValue),
+        #[prost(message, tag = "6")] Kv(KeyValueList),
+        #[prost(bytes = "vec", tag = "7")] Bytes(Vec<u8>),
+    }
+    #[derive(Clone, PartialEq, Message)]
+    pub struct ArrayValue { #[prost(message, repeated, tag = "1")] pub values: Vec<AnyValue> }
+    #[derive(Clone, PartialEq, Message)]
+    pub struct KeyValueList { #[prost(message, repeated, tag = "1")] pub values: Vec<KeyValue> }
+
+    pub fn to_json(body: &[u8]) -> Result<Value, ApiError> {
+        let req = Request::decode(body).map_err(|_| bad("not an OTLP logs protobuf (ExportLogsServiceRequest)"))?;
+        Ok(json!({ "resourceLogs": req.resource_logs.iter().map(|rl| json!({
+            "resource": { "attributes": kvs(rl.resource.as_ref().map_or(&[][..], |r| &r.attributes)) },
+            "scopeLogs": rl.scope_logs.iter().map(|sl| json!({ "logRecords": sl.log_records.iter().map(|r| json!({
+                "timeUnixNano": r.time_unix_nano.to_string(), "observedTimeUnixNano": r.observed_time_unix_nano.to_string(),
+                "severityNumber": r.severity_number, "severityText": r.severity_text,
+                "body": r.body.as_ref().map_or(Value::Null, any), "attributes": kvs(&r.attributes),
+                "traceId": hex::encode(&r.trace_id), "spanId": hex::encode(&r.span_id),
+            })).collect::<Vec<_>>() })).collect::<Vec<_>>(),
+        })).collect::<Vec<_>>() }))
+    }
+
+    fn kvs(list: &[KeyValue]) -> Value {
+        Value::Array(list.iter().map(|k| json!({ "key": k.key, "value": k.value.as_ref().map_or(Value::Null, any) })).collect())
+    }
+
+    fn any(v: &AnyValue) -> Value {
+        match &v.value {
+            Some(V::Str(s)) => json!({ "stringValue": s }),
+            Some(V::Bool(b)) => json!({ "boolValue": b }),
+            Some(V::Int(i)) => json!({ "intValue": i }),
+            Some(V::Double(d)) => json!({ "doubleValue": d }),
+            Some(V::Array(a)) => json!({ "arrayValue": { "values": a.values.iter().map(any).collect::<Vec<_>>() } }),
+            Some(V::Kv(k)) => json!({ "kvlistValue": { "values": kvs(&k.values) } }),
+            Some(V::Bytes(b)) => json!({ "bytesValue": hex::encode(b) }),
+            None => Value::Null,
+        }
+    }
+
+    #[test]
+    fn decodes_protobuf() {
+        let s = |x: &str| Some(AnyValue { value: Some(V::Str(x.into())) });
+        let req = Request { resource_logs: vec![ResourceLogs {
+            resource: Some(Resource { attributes: vec![KeyValue { key: "service.name".into(), value: s("api") }] }),
+            scope_logs: vec![ScopeLogs { log_records: vec![LogRecord {
+                time_unix_nano: 1_700_000_000_000_000_000, severity_number: 13, body: s("slow"),
+                attributes: vec![KeyValue { key: "n".into(), value: Some(AnyValue { value: Some(V::Int(3)) }) }],
+                trace_id: vec![0x5b; 16], ..Default::default()
+            }] }],
+        }] };
+        let r = &otlp(&to_json(&req.encode_to_vec()).unwrap())[0];
+        assert_eq!((r.level.as_str(), r.service.as_str(), r.message.as_str()), ("warn", "api", "slow"));
+        assert_eq!(r.attributes["n"], 3);
+        assert_eq!(r.trace_id, "5b5b5b5b-5b5b-5b5b-5b5b-5b5b5b5b5b5b");
+        assert_eq!(r.ts.unwrap().timestamp(), 1_700_000_000);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -287,5 +423,9 @@ mod tests {
         let lines = parse(b"plain line\n{\"message\":\"json line\",\"level\":\"critical\"}\n\n").unwrap();
         assert_eq!(lines.len(), 2);
         assert_eq!((lines[0].message.as_str(), lines[1].level.as_str()), ("plain line", "fatal"));
+
+        let levels: Vec<String> = ["INFO:     started", "2024-05-01 12:00:00,123 - WARNING - disk", "[error] boom", "an information leak", "x"]
+            .iter().map(|l| line(l, Some("debug")).level).collect();
+        assert_eq!(levels, ["info", "warn", "error", "debug", "debug"]);
     }
 }

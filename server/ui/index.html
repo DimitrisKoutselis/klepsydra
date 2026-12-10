@@ -326,6 +326,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-mark" viewBox="0 0 80 100"><path d="M23.6 27C30 29.5 34.5 25 40 24.2L40 47Z" fill="#a5d6ff" stroke="none"/><path d="M40 24.2C46 23.4 51.5 24 56.4 26.4L40 47Z" fill="#388bfd" stroke="none"/><path d="M24.4 73C27 75.6 32 76.3 40 76.6V94H8Z" fill="#388bfd" stroke="none"/><path d="M55.6 73C53 75.6 48 76.3 40 76.6V94H72Z" fill="#a5d6ff" stroke="none"/><path d="M8 6H72L40 47ZM40 53L72 94H8Z" stroke="#e6edf3" stroke-width="5"/></symbol>
   <symbol id="i-traces" viewBox="0 0 24 24"><path d="M4 6h9M8 12h11M6 18h7"/></symbol>
+  <symbol id="i-transfer" viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4"/></symbol>
   <symbol id="i-logs" viewBox="0 0 24 24"><path d="M4 5h2M9 5h11M4 10h2M9 10h8M4 15h2M9 15h11M4 20h2M9 20h6"/></symbol>
   <symbol id="i-sessions" viewBox="0 0 24 24"><path d="M4 5h12v8H9l-4 3v-3H4zM16 9h4v8h-1v3l-3-3h-5v-1"/></symbol>
   <symbol id="i-prompts" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/></symbol>
@@ -351,6 +352,7 @@
       <a href="#prompts" data-tab="prompts"><svg class="i"><use href="#i-prompts"/></svg>Prompts</a>
       <a href="#datasets" data-tab="datasets"><svg class="i"><use href="#i-datasets"/></svg>Datasets</a>
       <a href="#experiments" data-tab="experiments"><svg class="i"><use href="#i-experiments"/></svg>Experiments</a>
+      <a href="#transfer" data-tab="transfer" hidden><svg class="i"><use href="#i-transfer"/></svg>Move data</a>
       <a href="#admin" data-tab="admin" hidden><svg class="i"><use href="#i-admin"/></svg>Admin</a>
     </nav>
     <div class="rail-foot">
@@ -792,7 +794,7 @@ const views = {
       ${sel('service', [['', 'Any service'], ...services.filter(Boolean).map(s => [s, s])])}
       ${sel('since', [['', 'Any time'], ['1', 'Last hour'], ['24', 'Last 24 hours'], ['168', 'Last 7 days']])}
       ${q.trace_id ? `<a class="btn sm" href="${link({ trace_id: '' })}">Trace ${esc(q.trace_id.slice(0, 8))}… ✕</a>` : ''}</div>`;
-    const t = table({ rows: logs, empty: q.q || q.level || q.service || q.since ? '<h3>No logs match</h3>' : `<h3>No logs yet</h3><p>Send any app's logs to <code>POST /v1/logs</code> with the project's API key: OpenTelemetry (http/json), JSON, NDJSON or plain text lines. From Python: <code>klepsydra.init(logs=True)</code>.</p>`, cols: [
+    const t = table({ rows: logs, empty: q.q || q.level || q.service || q.since ? '<h3>No logs match</h3>' : `<h3>No logs yet</h3><p>Send any app's logs to <code>POST /v1/logs</code> with the project's API key: OpenTelemetry, JSON, NDJSON or plain text lines. From Python, <code>klepsydra.init()</code> sends them; from Docker, the <code>gelf</code> log driver (see the README).</p>`, cols: [
       { h: 'Time', cls: 'num', v: l => `<span title="${esc(l.ts)}">${fmtWhen(l.ts)}</span>` },
       { h: 'Level', v: l => `<span class="tag" style="--c: var(--${LVL[l.level] || 'soft'})">${esc(l.level)}</span>` },
       { h: 'Service', cls: 'id', v: l => l.service ? `<a href="${link({ service: l.service })}">${esc(l.service)}</a>` : DASH },
@@ -1127,43 +1129,13 @@ const views = {
     $('#dsFilter').onchange = (e) => { location.hash = 'experiments' + (e.target.value ? '&ds=' + encodeURIComponent(e.target.value) : ''); };
   },
 
-  async admin() {
-    const [projects, users] = await Promise.all([api('/admin/projects'), api('/admin/users')]);
-    const checks = (u) => multiSelect({ name: 'p', label: 'Projects', none: 'No projects', search: true, options: projects.map(p => ({ value: p.id, label: p.name })), selected: u ? u.projects : [] });
-    const role = (u) => `<select name="role" aria-label="Role"><option value="member">Member</option><option value="admin" ${u?.is_admin ? 'selected' : ''}>Admin</option></select>`;
-    const key = flash; flash = null;
-    render(pageHead('Admin', { sub: 'Projects are tenants: each has its own API keys and data. Users see only the projects given to them; admins see all.' }) + `
-      ${key ? `<div class="callout"><p>New API key for <b>${esc(key.name)}</b>. Copy it now: it is not shown again.</p>
-        <div class="secret"><code>${esc(key.key)}</code><button class="btn sm" data-copy="${esc(key.key)}">${icon('copy')}Copy</button></div></div>` : ''}
+  async transfer() {
+    const projects = await api('/admin/projects');
+    const guard = (fn) => async (ev) => { ev.preventDefault(); try { await fn(ev); } catch (e) { toast(e.message, true); } };
+    const counts = (o) => Object.entries(o || {}).filter(([k]) => k !== 'project').map(([k, n]) => `${n} ${k}${n === 1 ? '' : 's'}`.replace('_', ' ')).join(', ') || 'nothing';
+    render(pageHead('Move data', { sub: 'Copy or move projects to a file, another project, another Klepsydra or a log store, and bring data back in.' }) + `
       <section class="panel">
-        <div class="panel-head"><h2>Projects</h2><form class="end form-row" id="newProject"><input name="name" placeholder="New project name" required aria-label="New project name"><button class="btn primary">${icon('plus')}Create</button></form></div>
-        ${table({ rows: projects, empty: '<h3>No projects yet</h3>', cols: [
-          { h: 'Name', v: p => `<span class="primary-link">${esc(p.name)}</span>` },
-          { h: 'Project id', cls: 'id', v: p => `${p.id} <button class="btn ghost sm icon" data-copy="${p.id}" aria-label="Copy project id">${icon('copy')}</button>` },
-          { h: 'Created', cls: 'num', v: p => fmtWhen(p.created_at) },
-          { h: '', cls: 'num', v: p => `<button class="btn sm" data-key="${p.id}" data-name="${esc(p.name)}">New API key</button>` },
-        ] })}
-      </section>
-      <section class="panel">
-        <div class="panel-head"><h2>Users</h2></div>
-        <form class="panel-body form-row" id="newUser" style="border-bottom:1px solid var(--seam)">
-          <label class="field"><span>Email</span><input name="email" type="email" required placeholder="name@company.com"></label>
-          <label class="field"><span>Name</span><input name="name" placeholder="Optional"></label>
-          <label class="field"><span>Password</span><input name="password" type="password" placeholder="Optional, 8+ characters" autocomplete="new-password"></label>
-          <label class="field"><span>Role</span>${role(null)}</label>
-          <div class="field"><span>Projects</span>${projects.length ? checks(null) : '<span class="muted" style="height:32px;line-height:32px">Create a project first.</span>'}</div>
-          <button class="btn primary">${icon('plus')}Add user</button>
-        </form>
-        ${table({ rows: users, empty: '<h3>No users</h3>', cols: [
-          { h: 'User', v: u => `<div class="primary-link">${esc(u.email)}</div>${u.name ? `<div class="muted" style="font-size:12px">${esc(u.name)}</div>` : ''}` },
-          { h: 'Password', v: u => u.has_password ? 'Set' : DASH },
-          { h: 'Role', v: u => role(u) },
-          { h: 'Projects', v: u => checks(u) },
-          { h: '', v: u => `<div class="user-actions" data-user="${u.id}"><button class="btn sm" data-act="save">Save</button><button class="btn sm" data-act="password">Set password</button><button class="btn sm danger" data-act="delete">Delete</button></div>` },
-        ] })}
-      </section>
-      <section class="panel">
-        <div class="panel-head"><h2>Move data</h2><span class="end muted" style="font-size:12px">Copy or move projects to a file, another Klepsydra or a log store</span></div>
+        <div class="panel-head"><h2>Send projects</h2></div>
         <form class="panel-body form-row" id="xfer">
           <div class="field"><span>Projects</span>${multiSelect({ name: 'tp', label: 'Projects', none: 'Pick projects', options: projects.map(p => ({ value: p.id, label: p.name })) })}</div>
           <div class="field"><span>Data</span><div class="form-row" style="height:32px;align-items:center">
@@ -1181,7 +1153,10 @@ const views = {
           <button class="btn primary" id="xferGo">Start</button>
           <p class="muted" id="xferOut" style="flex-basis:100%;margin:0;font-size:12.5px" role="status"></p>
         </form>
-        <form class="panel-body form-row" id="imp" style="border-top:1px solid var(--seam)">
+        </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Bring data in</h2></div>
+        <form class="panel-body form-row" id="imp">
           <label class="field"><span>Import an export file</span><input name="file" type="file" accept=".ndjson,.jsonl,.json" required></label>
           <label class="field"><span>Into</span><select name="into"><option value="">Its own projects (created if missing)</option>${projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
           <button class="btn">Import</button>
@@ -1196,9 +1171,6 @@ const views = {
           <button class="btn">Pull</button>
         </form>
       </section>`);
-    const ids = (root) => $$('input[name=p]:checked', root).map(c => c.value);
-    const guard = (fn) => async (ev) => { ev.preventDefault(); try { await fn(ev); } catch (e) { toast(e.message, true); } };
-    const counts = (o) => Object.entries(o || {}).filter(([k]) => k !== 'project').map(([k, n]) => `${n} ${k}${n === 1 ? '' : 's'}`.replace('_', ' ')).join(', ') || 'nothing';
     const xf = $('#xfer');
     const showDest = () => $$('[data-for]', xf).forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(xf.dest.value); });
     xf.dest.onchange = showDest; showDest();
@@ -1235,6 +1207,45 @@ const views = {
         toast('Pulled ' + counts(r.imported));
       } finally { btn.disabled = false; }
     });
+  },
+
+  async admin() {
+    const [projects, users] = await Promise.all([api('/admin/projects'), api('/admin/users')]);
+    const checks = (u) => multiSelect({ name: 'p', label: 'Projects', none: 'No projects', search: true, options: projects.map(p => ({ value: p.id, label: p.name })), selected: u ? u.projects : [] });
+    const role = (u) => `<select name="role" aria-label="Role"><option value="member">Member</option><option value="admin" ${u?.is_admin ? 'selected' : ''}>Admin</option></select>`;
+    const key = flash; flash = null;
+    render(pageHead('Admin', { sub: 'Projects are tenants: each has its own API keys and data. Users see only the projects given to them; admins see all.' }) + `
+      ${key ? `<div class="callout"><p>New API key for <b>${esc(key.name)}</b>. Copy it now: it is not shown again.</p>
+        <div class="secret"><code>${esc(key.key)}</code><button class="btn sm" data-copy="${esc(key.key)}">${icon('copy')}Copy</button></div></div>` : ''}
+      <section class="panel">
+        <div class="panel-head"><h2>Projects</h2><form class="end form-row" id="newProject"><input name="name" placeholder="New project name" required aria-label="New project name"><button class="btn primary">${icon('plus')}Create</button></form></div>
+        ${table({ rows: projects, empty: '<h3>No projects yet</h3>', cols: [
+          { h: 'Name', v: p => `<span class="primary-link">${esc(p.name)}</span>` },
+          { h: 'Project id', cls: 'id', v: p => `${p.id} <button class="btn ghost sm icon" data-copy="${p.id}" aria-label="Copy project id">${icon('copy')}</button>` },
+          { h: 'Created', cls: 'num', v: p => fmtWhen(p.created_at) },
+          { h: '', cls: 'num', v: p => `<button class="btn sm" data-key="${p.id}" data-name="${esc(p.name)}">New API key</button>` },
+        ] })}
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Users</h2></div>
+        <form class="panel-body form-row" id="newUser" style="border-bottom:1px solid var(--seam)">
+          <label class="field"><span>Email</span><input name="email" type="email" required placeholder="name@company.com"></label>
+          <label class="field"><span>Name</span><input name="name" placeholder="Optional"></label>
+          <label class="field"><span>Password</span><input name="password" type="password" placeholder="Optional, 8+ characters" autocomplete="new-password"></label>
+          <label class="field"><span>Role</span>${role(null)}</label>
+          <div class="field"><span>Projects</span>${projects.length ? checks(null) : '<span class="muted" style="height:32px;line-height:32px">Create a project first.</span>'}</div>
+          <button class="btn primary">${icon('plus')}Add user</button>
+        </form>
+        ${table({ rows: users, empty: '<h3>No users</h3>', cols: [
+          { h: 'User', v: u => `<div class="primary-link">${esc(u.email)}</div>${u.name ? `<div class="muted" style="font-size:12px">${esc(u.name)}</div>` : ''}` },
+          { h: 'Password', v: u => u.has_password ? 'Set' : DASH },
+          { h: 'Role', v: u => role(u) },
+          { h: 'Projects', v: u => checks(u) },
+          { h: '', v: u => `<div class="user-actions" data-user="${u.id}"><button class="btn sm" data-act="save">Save</button><button class="btn sm" data-act="password">Set password</button><button class="btn sm danger" data-act="delete">Delete</button></div>` },
+        ] })}
+      </section>`);
+    const ids = (root) => $$('input[name=p]:checked', root).map(c => c.value);
+    const guard = (fn) => async (ev) => { ev.preventDefault(); try { await fn(ev); } catch (e) { toast(e.message, true); } };
     $('#newProject').onsubmit = guard(async (ev) => {
       const r = await api('/admin/projects', 'POST', formData(ev.target));
       await loadMe(); flash = { name: r.name, key: r.api_key }; route();
@@ -1373,7 +1384,7 @@ async function loadMe() {
   $('#email').textContent = me.email;
   $('#role').textContent = me.is_admin ? 'Admin' : 'Member';
   $('#avatar').textContent = (me.name || me.email).replace(/[^a-z0-9]/gi, ' ').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
-  $('nav [data-tab=admin]').hidden = !me.is_admin;
+  $$('nav [data-tab=admin], nav [data-tab=transfer]').forEach(a => { a.hidden = !me.is_admin; });
 }
 
 async function route() {
@@ -1387,8 +1398,8 @@ async function route() {
   const tab = view === 'trace' ? 'traces' : view;
   $$('nav [data-tab]').forEach(a => a.toggleAttribute('aria-current', false));
   $(`nav [data-tab=${tab}]`)?.setAttribute('aria-current', 'page');
-  document.title = tab[0].toUpperCase() + tab.slice(1) + ' · Klepsydra';
-  if (view !== 'admin' && !me.projects.length) return render(`<div class="empty"><h3>You have no projects yet</h3><p>Ask an admin to add you to a project.</p></div>`);
+  document.title = (tab === 'transfer' ? 'Move data' : tab[0].toUpperCase() + tab.slice(1)) + ' · Klepsydra';
+  if (view !== 'admin' && view !== 'transfer' && !me.projects.length) return render(`<div class="empty"><h3>You have no projects yet</h3><p>Ask an admin to add you to a project.</p></div>`);
   $('#app').innerHTML = '<div class="loading">Loading…</div>';
   try { await views[view](q); $('#app').scrollTop = 0; } catch (e) {
     // also when an admin set this user's password while they were already signed in: reload me to show the change screen

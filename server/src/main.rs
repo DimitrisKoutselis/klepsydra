@@ -5,6 +5,7 @@
 mod auth;
 mod ch;
 mod experiments;
+mod gelf;
 mod logs;
 mod transfer;
 
@@ -55,6 +56,8 @@ async fn main() {
     let llm = experiments::Llm::from_env().map(Arc::new);
     eprintln!("experiment model: {}", if llm.is_some() { "configured" } else { "off (set LLM_BASE_URL or AZURE_OPENAI_ENDPOINT)" });
     let st = AppState { db, ch, http, auth, admin_hash, keys: Default::default(), llm };
+
+    gelf::start(st.clone()).await;
 
     let app = Router::new()
         .route("/", get(|| async { Html(include_str!("../ui/index.html")) }))
