@@ -4,9 +4,11 @@
 
 mod auth;
 mod ch;
+mod dashboards;
 mod experiments;
 mod gelf;
 mod logs;
+mod modules;
 mod transfer;
 
 use auth::{Admin, Project};
@@ -49,18 +51,22 @@ async fn main() {
     sqlx::migrate!().run(&db).await.expect("migration failed");
     auth::bootstrap_admin(&db).await;
     let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(30)).build().unwrap();
-    let ch = ch::Ch::connect(http.clone()).await;
+    let ch = ch::Ch::connect(http.clone(), modules::M.clickhouse()).await;
 
     let admin_hash = std::env::var("KLEPSYDRA_ADMIN_TOKEN").ok().filter(|t| !t.is_empty()).map(|t| sha(&t));
     eprintln!("sign-in method: {} (self sign-up: {})", auth.method, auth.signup());
     let llm = experiments::Llm::from_env().map(Arc::new);
+    eprintln!("modules: {}", modules::M.list().join(", "));
     eprintln!("experiment model: {}", if llm.is_some() { "configured" } else { "off (set LLM_BASE_URL or AZURE_OPENAI_ENDPOINT)" });
     let st = AppState { db, ch, http, auth, admin_hash, keys: Default::default(), llm };
 
-    gelf::start(st.clone()).await;
+    if modules::M.on("logs") {
+        gelf::start(st.clone()).await;
+    }
 
-    let app = Router::new()
-        .route("/", get(|| async { Html(include_str!("../ui/index.html")) }))
+    let m = &*modules::M;
+    // always on: sign-in, users, projects and their API keys
+    let mut app = Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/auth/config", get(auth::config))
         .route("/auth/me", get(auth::me))
@@ -76,31 +82,54 @@ async fn main() {
         .route("/admin/projects", get(list_projects).post(create_project))
         .route("/admin/projects/{id}/keys", post(create_key))
         .route("/admin/users", get(auth::list_users).post(auth::create_user))
-        .route("/admin/users/{id}", put(auth::update_user).delete(auth::delete_user))
-        .route("/admin/export", get(transfer::download))
-        .route("/admin/import", post(transfer::import))
-        .route("/admin/transfer", post(transfer::transfer))
-        .route("/admin/pull", post(transfer::pull))
-        .route("/v1/ingest", post(ch::ingest))
-        .route("/v1/logs", get(logs::list).post(logs::ingest))
-        .route("/v1/llm", get(experiments::llm_info))
-        .route("/v1/judge", post(experiments::judge_one))
-        .route("/v1/datasets/{name}/experiments", post(experiments::start))
-        .route("/v1/traces", get(ch::list_traces))
-        .route("/v1/traces/{id}", get(ch::get_trace))
-        .route("/v1/sessions", get(ch::list_sessions))
-        .route("/v1/prompts", get(list_prompts).post(create_prompt))
-        .route("/v1/prompts/{name}", get(get_prompt))
-        .route("/v1/prompts/{name}/versions", get(list_prompt_versions))
-        .route("/v1/prompts/{name}/labels", post(set_prompt_labels))
-        .route("/v1/datasets", get(list_datasets).post(create_dataset))
-        .route("/v1/datasets/{name}", get(get_dataset))
-        .route("/v1/datasets/{name}/items", post(add_dataset_items))
-        .route("/v1/datasets/{name}/runs", get(list_runs).post(create_run))
-        .route("/v1/runs", get(list_all_runs))
-        .route("/v1/runs/{id}", get(get_run))
-        .route("/v1/runs/{id}/items", post(add_run_item))
-        .route("/v1/models", get(list_models).post(set_model_price))
+        .route("/admin/users/{id}", put(auth::update_user).delete(auth::delete_user));
+    if m.on("ui") {
+        app = app.route("/", get(|| async { Html(include_str!("../ui/index.html")) }));
+    }
+    if m.spans() {
+        app = app.route("/v1/ingest", post(ch::ingest)).route("/v1/models", get(list_models).post(set_model_price));
+    }
+    if m.on("traces") {
+        app = app.route("/v1/traces", get(ch::list_traces)).route("/v1/traces/{id}", get(ch::get_trace));
+    }
+    if m.on("sessions") {
+        app = app.route("/v1/sessions", get(ch::list_sessions));
+    }
+    if m.on("logs") {
+        app = app.route("/v1/logs", get(logs::list).post(logs::ingest));
+    }
+    if m.on("prompts") {
+        app = app
+            .route("/v1/prompts", get(list_prompts).post(create_prompt))
+            .route("/v1/prompts/{name}", get(get_prompt))
+            .route("/v1/prompts/{name}/versions", get(list_prompt_versions))
+            .route("/v1/prompts/{name}/labels", post(set_prompt_labels));
+    }
+    if m.on("datasets") {
+        app = app
+            .route("/v1/datasets", get(list_datasets).post(create_dataset))
+            .route("/v1/datasets/{name}", get(get_dataset))
+            .route("/v1/datasets/{name}/items", post(add_dataset_items));
+    }
+    if m.on("experiments") {
+        app = app
+            .route("/v1/llm", get(experiments::llm_info))
+            .route("/v1/judge", post(experiments::judge_one))
+            .route("/v1/datasets/{name}/experiments", post(experiments::start))
+            .route("/v1/datasets/{name}/runs", get(list_runs).post(create_run))
+            .route("/v1/runs", get(list_all_runs))
+            .route("/v1/runs/{id}", get(get_run))
+            .route("/v1/runs/{id}/items", post(add_run_item));
+    }
+    if m.on("transfer") {
+        app = app
+            .route("/admin/export", get(transfer::download))
+            .route("/admin/import", post(transfer::import))
+            .route("/admin/transfer", post(transfer::transfer))
+            .route("/admin/pull", post(transfer::pull));
+    }
+    let app = app
+        .merge(dashboards::routes())
         .layer(DefaultBodyLimit::max(20 * 1024 * 1024))
         .with_state(st);
 
