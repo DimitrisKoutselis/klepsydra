@@ -14,7 +14,8 @@ One Rust binary (~80 MB image, ~90 MB RAM). Traces go to ClickHouse; tenants, us
 
 ```sh
 cp .env.example .env          # set the passwords and KLEPSYDRA_ADMIN_EMAIL / KLEPSYDRA_ADMIN_PASSWORD
-docker compose up -d --build  # UI and API on http://localhost:3000
+docker compose up -d          # pulls dimitriskoutselis/klepsydra; add --build to build this checkout instead
+                              # UI and API on http://localhost:3000
 ```
 
 Sign in as the admin, open **Admin**, create a project (one tenant) and copy its API key: it is shown once and
@@ -54,7 +55,7 @@ curl -X POST localhost:3000/admin/projects -H "Authorization: Bearer $KLEPSYDRA_
 ## Use it from LangChain / LangGraph
 
 ```sh
-pip install ./sdk/python
+pip install "klepsydra[langchain]"   # or: pip install ./sdk/python
 export KLEPSYDRA_HOST=http://localhost:3000 KLEPSYDRA_API_KEY=ak_...
 ```
 
