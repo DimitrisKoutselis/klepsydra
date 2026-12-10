@@ -1,11 +1,9 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="brand/klepsydra-dark.svg">
-    <img src="brand/klepsydra-light.svg" alt="Klepsydra logo" width="96">
+    <source media="(prefers-color-scheme: dark)" srcset="brand/klepsydra-wordmark-dark.svg">
+    <img src="brand/klepsydra-wordmark-light.svg" alt="Klepsydra" width="340">
   </picture>
 </p>
-
-# Klepsydra
 
 [![PyPI](https://img.shields.io/pypi/v/klepsydra)](https://pypi.org/project/klepsydra/)
 [![Docker Hub](https://img.shields.io/docker/v/dimitriskoytselis/klepsydra?label=docker&sort=semver)](https://hub.docker.com/r/dimitriskoytselis/klepsydra)
