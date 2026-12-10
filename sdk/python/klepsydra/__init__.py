@@ -1,7 +1,7 @@
 """Klepsydra SDK: trace LangChain / LangGraph apps and your own functions, fetch prompts, run experiments.
 
     import klepsydra
-    klepsydra.init()                 # reads KLEPSYDRA_HOST and KLEPSYDRA_API_KEY; auto-traces every LangChain/LangGraph run
+    klepsydra.init()                 # reads KLEPSYDRA_HOST and KLEPSYDRA_API_KEY; auto-traces every LangChain/LangGraph run and sends the app's logs
 
     @klepsydra.observe
     def answer(q): ...
@@ -22,6 +22,7 @@ import logging
 import os
 import queue
 import re
+import sys
 import threading
 import time
 import urllib.error
@@ -35,11 +36,13 @@ from uuid import uuid4
 __all__ = [
     "init", "observe", "span", "session", "flush", "get_prompt", "create_prompt", "Prompt",
     "create_dataset", "add_dataset_items", "run_experiment", "exact_match", "contains", "llm_judge", "KlepsydraError",
+    "LogHandler",
 ]
 
 log = logging.getLogger("klepsydra")
 _cfg: dict = {"host": None, "key": None}
 _queue: queue.Queue = queue.Queue(maxsize=100_000)
+_log_queue: queue.Queue = queue.Queue(maxsize=100_000)
 _worker_started = False
 _lock = threading.Lock()
 
@@ -52,8 +55,13 @@ class KlepsydraError(RuntimeError):
     pass
 
 
-def init(host: str | None = None, api_key: str | None = None, langchain: bool = True) -> None:
-    """Configure the client. With langchain=True every LangChain/LangGraph run is traced, no callbacks needed."""
+def init(host: str | None = None, api_key: str | None = None, langchain: bool = True,
+         logs: bool | int | str | None = None, service: str | None = None) -> None:
+    """Configure the client. With langchain=True every LangChain/LangGraph run is traced, no callbacks needed.
+
+    It also sends the app's logs: every `logging` record at INFO and up, Python warnings, and uncaught exceptions
+    (main thread and other threads), tagged with `service` (default: $OTEL_SERVICE_NAME, else the script name).
+    logs=False (or KLEPSYDRA_LOGS=false) turns that off; a level (logging.DEBUG, "DEBUG") changes the threshold."""
     global _worker_started
     key = api_key or os.environ.get("KLEPSYDRA_API_KEY")
     if not key:
@@ -62,15 +70,70 @@ def init(host: str | None = None, api_key: str | None = None, langchain: bool = 
     _cfg["key"] = key
     with _lock:
         if not _worker_started:
-            threading.Thread(target=_worker, name="klepsydra-sender", daemon=True).start()
+            threading.Thread(target=_worker, args=(_queue, "/v1/ingest", "spans"), name="klepsydra-sender", daemon=True).start()
+            threading.Thread(target=_worker, args=(_log_queue, "/v1/logs", "logs"), name="klepsydra-log-sender", daemon=True).start()
             atexit.register(flush)
             _worker_started = True
+    level = _log_level(os.environ.get("KLEPSYDRA_LOGS", "true") if logs is None else logs)
+    if level is not None and not any(isinstance(h, LogHandler) for h in logging.getLogger().handlers):
+        _capture_logs(LogHandler(service=service, level=level))
     if langchain:
         try:
             from .langchain import instrument
         except ImportError:
             return  # langchain-core not installed: nothing to instrument
         instrument()
+
+
+def _log_level(v) -> int | None:
+    """None when logs are off, else the lowest level sent."""
+    if v is True:
+        return logging.INFO
+    if v is False:
+        return None
+    if isinstance(v, int):
+        return v
+    s = str(v).strip().upper()
+    if s in ("", "0", "FALSE", "OFF", "NO"):
+        return None
+    if s in ("1", "TRUE", "ON", "YES"):
+        return logging.INFO
+    level = logging.getLevelName(s)
+    if not isinstance(level, int):
+        raise KlepsydraError(f"logs: unknown level {v!r}")
+    return level
+
+
+def _capture_logs(handler: LogHandler) -> None:
+    root = logging.getLogger()
+    # lowering the root level must not make the app's own console handlers print more than before
+    shown = root.getEffectiveLevel()
+    for h in root.handlers:
+        if h.level == logging.NOTSET:
+            h.setLevel(shown)
+    root.addHandler(handler)
+    if handler.level < shown:
+        root.setLevel(handler.level)
+    logging.captureWarnings(True)  # warnings.warn(...) arrive as WARNING records of "py.warnings"
+
+    crash = logging.getLogger("uncaught")
+    crash.propagate = False  # Python prints the traceback itself; send it only to Klepsydra
+    crash.addHandler(handler)
+    prev_sys, prev_thread = sys.excepthook, threading.excepthook
+
+    def on_crash(kind, value, tb):
+        if not issubclass(kind, KeyboardInterrupt):
+            crash.critical("uncaught %s: %s", kind.__name__, value, exc_info=(kind, value, tb))
+        prev_sys(kind, value, tb)
+
+    def on_thread_crash(args):
+        if args.exc_type is not SystemExit:
+            crash.critical("uncaught %s in thread %s: %s", args.exc_type.__name__,
+                           getattr(args.thread, "name", "?"), args.exc_value,
+                           exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+        prev_thread(args)
+
+    sys.excepthook, threading.excepthook = on_crash, on_thread_crash
 
 
 def _ensure() -> None:
@@ -98,32 +161,70 @@ def _request(method: str, path: str, body=None):
         raise KlepsydraError(f"{method} {path}: {e.code} {msg}") from None
 
 
-def _worker() -> None:
+def _worker(q: queue.Queue, path: str, field: str) -> None:
     while True:
-        batch = [_queue.get()]
+        batch = [q.get()]
         deadline = time.monotonic() + 0.5
         while len(batch) < 500:
             try:
-                batch.append(_queue.get(timeout=max(0.0, deadline - time.monotonic())))
+                batch.append(q.get(timeout=max(0.0, deadline - time.monotonic())))
             except queue.Empty:
                 break
         for attempt in (1, 2):
             try:
-                _request("POST", "/v1/ingest", {"spans": batch})
+                _request("POST", path, {field: batch})
                 break
             except Exception as e:  # tracing must never break the app: log and drop
                 if attempt == 2:
-                    log.warning("klepsydra: dropped %d spans: %s", len(batch), e)
+                    log.warning("klepsydra: dropped %d %s: %s", len(batch), field, e)
                 else:
                     time.sleep(1)
         for _ in batch:
-            _queue.task_done()
+            q.task_done()
 
 
 def flush() -> None:
-    """Block until every finished span has been sent."""
+    """Block until every finished span and log record has been sent."""
     if _worker_started:
         _queue.join()
+        _log_queue.join()
+
+
+class LogHandler(logging.Handler):
+    """A `logging` handler that sends records to Klepsydra in batches, in the background.
+
+    A record logged inside a traced span carries that trace, so it links to the trace in the UI. Never blocks the app:
+    when the queue is full the record is dropped."""
+
+    _skip = ("klepsydra", "urllib3", "urllib.request")
+
+    def __init__(self, service: str | None = None, level: int = logging.NOTSET):
+        super().__init__(level)
+        self.service = service or os.environ.get("OTEL_SERVICE_NAME") or os.path.splitext(os.path.basename(sys.argv[0] or "python"))[0]
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if record.name.startswith(self._skip):
+            return  # our own transport logs would loop
+        try:
+            _ensure()
+            message = record.getMessage()
+            if record.exc_info:
+                message += "\n" + logging.Formatter().formatException(record.exc_info)
+            attrs = {"logger": record.name, "file": record.pathname, "line": record.lineno, "function": record.funcName}
+            attrs.update({k: _clean(v) for k, v in record.__dict__.items() if k not in _RECORD_FIELDS})
+            entry = {"ts": record.created, "level": record.levelname, "service": self.service, "message": message, "attributes": attrs}
+            cur = _current.get()
+            if cur:
+                entry["trace_id"], entry["span_id"] = cur["trace_id"], cur["id"]
+            _log_queue.put_nowait(entry)
+        except queue.Full:
+            pass
+        except Exception:
+            self.handleError(record)
+
+
+# attributes every LogRecord has; anything else came from `extra=`
+_RECORD_FIELDS = set(vars(logging.LogRecord("", 0, "", 0, "", (), None))) | {"message", "asctime", "taskName"}
 
 
 def _default(o):

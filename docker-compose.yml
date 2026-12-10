@@ -78,8 +78,19 @@ services:
       AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
       OPENAI_API_VERSION: ${OPENAI_API_VERSION:-2024-10-21}
       LLM_DEFAULT_MODEL: ${LLM_DEFAULT_MODEL:-}  # pre-filled model / deployment name
+
+      # ---- Logs ----
+      # OpenTelemetry protobuf on POST /v1/logs (JSON is always accepted). false = JSON only.
+      KLEPSYDRA_OTLP_PROTOBUF: ${KLEPSYDRA_OTLP_PROTOBUF:-true}
+      # Docker container logs: set an address (e.g. 0.0.0.0:12201) to receive Docker's gelf log driver on UDP and TCP,
+      # and the project (id or name) the logs go to. GELF has no authentication: keep the port on a private network.
+      KLEPSYDRA_GELF_ADDR: ${KLEPSYDRA_GELF_ADDR:-}
+      KLEPSYDRA_GELF_PROJECT: ${KLEPSYDRA_GELF_PROJECT:-}
     ports:
       - "${KLEPSYDRA_PORT:-3000}:3000"
+      # with KLEPSYDRA_GELF_ADDR set, also publish the GELF port to the Docker hosts that send logs:
+      # - "12201:12201/udp"
+      # - "12201:12201/tcp"
     depends_on:
       postgres:
         condition: service_healthy
