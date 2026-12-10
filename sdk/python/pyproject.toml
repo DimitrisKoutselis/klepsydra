@@ -3,11 +3,24 @@ name = "klepsydra"
 license = "Apache-2.0"
 version = "0.1.0"
 description = "Tracing, prompts, datasets and experiments for LangChain / LangGraph apps, backed by a Klepsydra server"
+readme = "README.md"
+authors = [{ name = "Dimitrios Koutselis" }]
 requires-python = ">=3.10"
 dependencies = []
+keywords = ["langchain", "langgraph", "llm", "tracing", "observability"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: System :: Monitoring",
+]
 
 [project.optional-dependencies]
 langchain = ["langchain-core>=0.3"]
+
+[project.urls]
+Homepage = "https://github.com/DimitrisKoutselis/klepsydra"
+Source = "https://github.com/DimitrisKoutselis/klepsydra"
+Issues = "https://github.com/DimitrisKoutselis/klepsydra/issues"
 
 [build-system]
 requires = ["hatchling"]

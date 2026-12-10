@@ -31,6 +31,8 @@ services:
     restart: unless-stopped
 
   klepsydra:
+    # Pulls the released image; `docker compose up --build` builds this checkout instead.
+    image: ${KLEPSYDRA_IMAGE:-dimitriskoutselis/klepsydra:latest}
     build: .
     environment:
       DATABASE_URL: postgres://klepsydra:${POSTGRES_PASSWORD:-klepsydra}@postgres:5432/klepsydra
