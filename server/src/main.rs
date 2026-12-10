@@ -4,6 +4,7 @@
 
 mod auth;
 mod ch;
+mod dashboards;
 mod experiments;
 mod gelf;
 mod logs;
@@ -54,6 +55,7 @@ async fn main() {
     let admin_hash = std::env::var("KLEPSYDRA_ADMIN_TOKEN").ok().filter(|t| !t.is_empty()).map(|t| sha(&t));
     eprintln!("sign-in method: {} (self sign-up: {})", auth.method, auth.signup());
     let llm = experiments::Llm::from_env().map(Arc::new);
+    eprintln!("dashboards: {}", if *dashboards::ON { "on" } else { "off (KLEPSYDRA_DASHBOARDS)" });
     eprintln!("experiment model: {}", if llm.is_some() { "configured" } else { "off (set LLM_BASE_URL or AZURE_OPENAI_ENDPOINT)" });
     let st = AppState { db, ch, http, auth, admin_hash, keys: Default::default(), llm };
 
@@ -101,6 +103,7 @@ async fn main() {
         .route("/v1/runs/{id}", get(get_run))
         .route("/v1/runs/{id}/items", post(add_run_item))
         .route("/v1/models", get(list_models).post(set_model_price))
+        .merge(dashboards::routes())
         .layer(DefaultBodyLimit::max(20 * 1024 * 1024))
         .with_state(st);
 

@@ -181,7 +181,7 @@ fn not_signed_in() -> ApiError {
 }
 
 /// A signed-in user who still has to replace an admin-set password gets nothing else.
-fn needs_new_password(user: &User) -> Result<(), ApiError> {
+pub(crate) fn needs_new_password(user: &User) -> Result<(), ApiError> {
     if user.must_change_password {
         return Err(ApiError(StatusCode::FORBIDDEN, "change your password first".into()));
     }
@@ -263,15 +263,17 @@ pub async fn config(State(st): State<AppState>) -> R {
 }
 
 pub async fn me(user: User, State(st): State<AppState>) -> R {
-    let v = sqlx::query_scalar(
+    let mut v: Value = sqlx::query_scalar(
         r#"select json_build_object('id', u.id, 'email', u.email, 'name', u.name, 'is_admin', u.is_admin,
                   'must_change_password', u.must_change_password,
+                  'role', coalesce(u.role, case when u.is_admin then 'admin' else 'member' end),
                   'projects', coalesce((select json_agg(json_build_object('id', p.id, 'name', p.name) order by p.name)
                                         from projects p
                                         where u.is_admin or exists(select 1 from memberships m where m.user_id = u.id and m.project_id = p.id)), '[]'))
            from users u where u.id = $1"#,
     )
     .bind(user.id).fetch_one(&st.db).await?;
+    v["dashboards"] = json!(*crate::dashboards::ON);
     Ok(Json(v))
 }
 
@@ -528,7 +530,7 @@ async fn azure_user(st: &AppState, headers: &HeaderMap, q: Callback) -> Result<U
 pub async fn list_users(_: Admin, State(st): State<AppState>) -> R {
     let v = sqlx::query_scalar(
         r#"select coalesce(json_agg(json_build_object('id', u.id, 'email', u.email, 'name', u.name, 'is_admin', u.is_admin,
-                  'has_password', u.password_hash is not null,
+                  'has_password', u.password_hash is not null, 'role', u.role,
                   'projects', coalesce((select json_agg(m.project_id) from memberships m where m.user_id = u.id), '[]'))
                   order by u.email), '[]')
            from users u"#,
@@ -544,6 +546,8 @@ pub struct UserChange {
     password: Option<String>,
     is_admin: Option<bool>,
     project_ids: Option<Vec<Uuid>>,
+    /// a custom role for dashboards; "" clears it (the user then counts as admin or member)
+    role: Option<String>,
 }
 
 async fn password_hash(pw: Option<String>) -> Result<Option<String>, ApiError> {
@@ -559,9 +563,9 @@ pub async fn create_user(_: Admin, State(st): State<AppState>, Json(b): Json<Use
     let hash = password_hash(b.password).await?;
     let mut tx = st.db.begin().await?;
     let id: Uuid = sqlx::query_scalar(
-        "insert into users (email, name, password_hash, is_admin, must_change_password) values ($1, $2, $3, $4, $3 is not null) returning id",
+        "insert into users (email, name, password_hash, is_admin, must_change_password, role) values ($1, $2, $3, $4, $3 is not null, nullif($5, '')) returning id",
     )
-    .bind(&email).bind(&b.name).bind(&hash).bind(b.is_admin.unwrap_or(false)).fetch_one(&mut *tx).await?;
+    .bind(&email).bind(&b.name).bind(&hash).bind(b.is_admin.unwrap_or(false)).bind(&b.role).fetch_one(&mut *tx).await?;
     sqlx::query("insert into memberships (user_id, project_id) select $1, unnest($2::uuid[])")
         .bind(id).bind(b.project_ids.unwrap_or_default()).execute(&mut *tx).await?;
     tx.commit().await?;
@@ -576,11 +580,12 @@ pub async fn update_user(admin: Admin, State(st): State<AppState>, Path(id): Pat
     let mut tx = st.db.begin().await?;
     let n = sqlx::query(
         "update users set name = coalesce($2, name), password_hash = coalesce($3, password_hash), is_admin = coalesce($4, is_admin),
-                          must_change_password = case when $3::text is null then must_change_password else $5 end
+                          must_change_password = case when $3::text is null then must_change_password else $5 end,
+                          role = case when $6::text is null then role else nullif($6, '') end
          where id = $1",
     )
     // an admin resetting someone else's password hands out a temporary one; their own is final
-    .bind(id).bind(&b.name).bind(&hash).bind(b.is_admin).bind(admin.user != Some(id)).execute(&mut *tx).await?.rows_affected();
+    .bind(id).bind(&b.name).bind(&hash).bind(b.is_admin).bind(admin.user != Some(id)).bind(&b.role).execute(&mut *tx).await?.rows_affected();
     if n == 0 {
         return Err(ApiError(StatusCode::NOT_FOUND, "user not found".into()));
     }

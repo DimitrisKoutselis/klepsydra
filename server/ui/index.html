@@ -290,6 +290,61 @@
   .toast.err { border-color: rgba(255, 123, 114, .55); }
   @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
 
+  /* ---------- dashboards ---------- */
+  .dash-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: -6px 0 16px; }
+  .dash-tabs a { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--seam); color: var(--soft); font-size: 13px; }
+  .dash-tabs a[aria-current=page] { background: var(--elev); border-color: var(--seam-2); color: var(--text); }
+  .dash-tabs a:hover { text-decoration: none; border-color: var(--seam-2); }
+  .dgrid-cards { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .dcard { grid-column: span var(--w, 6); }
+  .panel + .panel.dcard { margin-top: 0; }
+  .dcard .panel-head h2 { color: var(--soft); }
+  .dcard .panel-head input { height: 26px; font-size: 13px; }
+  .dgrid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; padding: 12px; min-height: 64px; align-items: start; }
+  .editing .diag figcaption { flex-wrap: wrap; }
+  .diag { grid-column: span var(--w, 12); margin: 0; min-width: 0; border: 1px solid var(--seam); border-radius: 6px; padding: 10px 12px 8px; background: var(--panel); }
+  .diag figcaption { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 13px; }
+  .diag figcaption b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .diag figcaption .end { margin-left: auto; display: flex; gap: 4px; flex: none; }
+  .plot { height: var(--h, 240px); position: relative; }
+  .plot svg { display: block; overflow: visible; }
+  .plot .pmsg { height: 100%; display: grid; place-items: center; color: var(--muted); font-size: 12.5px; text-align: center; }
+  .plot.tablev { overflow: auto; }
+  .bignum { height: 100%; display: flex; flex-direction: column; justify-content: center; }
+  .bignum strong { font: 600 30px/1.1 var(--sans); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .bignum span { color: var(--muted); font-size: 12px; margin-top: 4px; }
+  .vlegend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--soft); margin: 2px 0 6px; }
+  .vlegend i, #vtip i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-right: 5px; vertical-align: -1px; }
+  .mini { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .mini th { text-align: left; color: var(--muted); font-weight: 500; font-size: 11.5px; padding: 4px 8px; border-bottom: 1px solid var(--seam); position: sticky; top: 0; background: var(--panel); }
+  .mini td { padding: 4px 8px; border-bottom: 1px solid var(--seam); }
+  .mini .num { font-size: 12px; }
+  .ax text { fill: var(--muted); font: 11px var(--sans); font-variant-numeric: tabular-nums; }
+  .ax line { stroke: var(--seam); }
+  .vlabel { fill: var(--soft); font: 11.5px var(--sans); font-variant-numeric: tabular-nums; }
+  #vtip { position: fixed; z-index: 20; pointer-events: none; background: var(--elev); border: 1px solid var(--seam-2); border-radius: 6px; padding: 7px 9px; font-size: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .45); min-width: 120px; }
+  #vtip .t { color: var(--muted); margin-bottom: 4px; }
+  #vtip .r { display: flex; gap: 12px; justify-content: space-between; white-space: nowrap; }
+  #vtip .r b { font-weight: 500; font-variant-numeric: tabular-nums; }
+  .editing .dcard, .editing .diag { outline: 1px dashed var(--seam-2); outline-offset: -1px; }
+  .editing [draggable=true] { cursor: grab; }
+  .grip { color: var(--muted); cursor: grab; user-select: none; letter-spacing: -2px; font-size: 13px; }
+  .dragging { opacity: .45; }
+  .drop { box-shadow: 0 0 0 2px var(--primary-2); }
+  .dlg { background: var(--panel); color: var(--text); border: 1px solid var(--seam-2); border-radius: 10px; padding: 0; width: min(920px, 94vw); box-shadow: 0 20px 60px rgba(0, 0, 0, .6); }
+  .dlg::backdrop { background: rgba(1, 4, 9, .6); }
+  .dlg .panel-head { border-bottom: 1px solid var(--seam); }
+  .dlg .body { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; padding: 14px; }
+  .dlg .fields { display: grid; gap: 10px; align-content: start; }
+  .dlg .fields select, .dlg .fields input { width: 100%; }
+  .dlg .filter { display: grid; grid-template-columns: 1fr 92px 1fr 26px; gap: 4px; }
+  .dlg .foot { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--seam); }
+  .dlg .preview { border: 1px solid var(--seam); border-radius: 6px; padding: 10px 12px; min-width: 0; }
+  .tpl { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--seam); }
+  .tpl .muted { font-size: 12px; }
+  @media (max-width: 1100px) { .dcard { grid-column: span 12; } .diag[data-w="3"], .diag[data-w="4"] { grid-column: span 6; } }
+  @media (max-width: 760px) { .diag { grid-column: span 12; } .dlg .body { grid-template-columns: minmax(0, 1fr); } }
+
   @media (max-width: 1100px) {
     .split, .split.narrow { grid-template-columns: minmax(0, 1fr); }
     .sticky { position: static; }
@@ -325,6 +380,7 @@
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-mark" viewBox="0 0 80 100"><path d="M23.6 27C30 29.5 34.5 25 40 24.2L40 47Z" fill="#a5d6ff" stroke="none"/><path d="M40 24.2C46 23.4 51.5 24 56.4 26.4L40 47Z" fill="#388bfd" stroke="none"/><path d="M24.4 73C27 75.6 32 76.3 40 76.6V94H8Z" fill="#388bfd" stroke="none"/><path d="M55.6 73C53 75.6 48 76.3 40 76.6V94H72Z" fill="#a5d6ff" stroke="none"/><path d="M8 6H72L40 47ZM40 53L72 94H8Z" stroke="#e6edf3" stroke-width="5"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="9" rx="1.5"/><rect x="13" y="4" width="7" height="5" rx="1.5"/><rect x="13" y="11" width="7" height="9" rx="1.5"/><rect x="4" y="15" width="7" height="5" rx="1.5"/></symbol>
   <symbol id="i-traces" viewBox="0 0 24 24"><path d="M4 6h9M8 12h11M6 18h7"/></symbol>
   <symbol id="i-transfer" viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4"/></symbol>
   <symbol id="i-logs" viewBox="0 0 24 24"><path d="M4 5h2M9 5h11M4 10h2M9 10h8M4 15h2M9 15h11M4 20h2M9 20h6"/></symbol>
@@ -346,6 +402,7 @@
     <a class="brand" href="#traces"><svg class="i"><use href="#i-mark"/></svg>Klepsydra</a>
     <label class="field"><span>Project</span><select id="project" aria-label="Project"></select></label>
     <nav aria-label="Main">
+      <a href="#dash" data-tab="dash" hidden><svg class="i"><use href="#i-dash"/></svg>Dashboards</a>
       <a href="#traces" data-tab="traces"><svg class="i"><use href="#i-traces"/></svg>Traces</a>
       <a href="#sessions" data-tab="sessions"><svg class="i"><use href="#i-sessions"/></svg>Sessions</a>
       <a href="#logs" data-tab="logs"><svg class="i"><use href="#i-logs"/></svg>Logs</a>
@@ -740,7 +797,545 @@ async function runView(q) {
 }
 
 /* ---------------- views ---------------- */
+/* ---------- dashboards: cards of diagrams, each a query over the selected project ---------- */
+// Categorical order, validated (CVD, contrast) against the --panel surface; never cycled: past 8 series fold into "Other".
+const VIZ = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+// Levels and statuses keep their meaning instead of a series colour.
+const STATE_C = { error: 'var(--red)', fatal: 'var(--red)', warn: 'var(--amber)', info: 'var(--blue)', debug: 'var(--muted)', trace: 'var(--muted)', ok: 'var(--green)' };
+const SPAN_MEASURES = [['tokens', 'Tokens'], ['input_tokens', 'Input tokens'], ['output_tokens', 'Output tokens'], ['cost', 'Cost'],
+  ['latency_avg', 'Latency, average'], ['latency_p50', 'Latency, median'], ['latency_p95', 'Latency, p95'], ['latency_p99', 'Latency, p99'],
+  ['errors', 'Errors'], ['error_rate', 'Error rate'], ['users', 'Users'], ['sessions', 'Sessions']];
+const SPAN_DIMS = [['model', 'Model'], ['name', 'Name'], ['kind', 'Kind'], ['status', 'Status'], ['user', 'User'], ['session', 'Session']];
+const DQ = {
+  sources: [['traces', 'Traces'], ['spans', 'Spans (every step)'], ['logs', 'Logs']],
+  measures: {
+    traces: [['count', 'Traces'], ...SPAN_MEASURES],
+    spans: [['count', 'Spans'], ['traces', 'Traces'], ...SPAN_MEASURES],
+    logs: [['count', 'Log lines'], ['errors', 'Errors'], ['warnings', 'Warnings'], ['error_rate', 'Error rate'], ['services', 'Services']],
+  },
+  dims: { traces: SPAN_DIMS, spans: SPAN_DIMS, logs: [['level', 'Level'], ['service', 'Service'], ['message', 'Message']] },
+  types: [['number', 'Number'], ['line', 'Line'], ['area', 'Stacked area'], ['bar', 'Bars'], ['hbar', 'Ranked bars'], ['donut', 'Donut'], ['table', 'Table']],
+  ranges: [[1, 'Last hour'], [24, 'Last 24 hours'], [168, 'Last 7 days'], [720, 'Last 30 days'], [2160, 'Last 90 days']],
+  widths: [[3, '¼'], [4, '⅓'], [6, '½'], [8, '⅔'], [12, 'Full']],
+  heights: { S: 120, M: 240, L: 360 },
+};
+const uid = () => Math.random().toString(36).slice(2, 10);
+const label = (list, v) => (list.find(([k]) => k === v) || [, v])[1];
+const additive = (m) => !/latency|rate/.test(m);
+const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+function fmtVal(m, v) {
+  if (v == null || !isFinite(v)) return '—';
+  if (m === 'cost') return v === 0 ? '$0' : '$' + (Math.abs(v) < 0.01 ? Number(v.toPrecision(2)) : v.toFixed(Math.abs(v) < 1 ? 4 : 2));
+  if (m.startsWith('latency')) return v < 1 ? Math.round(v * 1000) + ' ms' : v.toFixed(2) + ' s';
+  if (m === 'error_rate') return (v * 100).toFixed(v > 0 && v < 0.01 ? 2 : 1) + '%';
+  return Math.abs(v) < 1000 ? String(Math.round(v * 100) / 100) : compact.format(v);
+}
+const starterLayout = () => ({ cards: [{ id: uid(), title: 'Overview', w: 12, diagrams: [
+  { id: uid(), title: 'Traces', type: 'number', w: 3, h: 'S', q: { source: 'traces', measure: 'count', hours: 24 } },
+  { id: uid(), title: 'Cost', type: 'number', w: 3, h: 'S', q: { source: 'spans', measure: 'cost', hours: 24 } },
+  { id: uid(), title: 'Latency, p95', type: 'number', w: 3, h: 'S', q: { source: 'traces', measure: 'latency_p95', hours: 24 } },
+  { id: uid(), title: 'Error rate', type: 'number', w: 3, h: 'S', q: { source: 'traces', measure: 'error_rate', hours: 24 } },
+  { id: uid(), title: 'Traces over time', type: 'bar', w: 6, h: 'M', q: { source: 'traces', measure: 'count', by: 'time', split: 'status', hours: 24 } },
+  { id: uid(), title: 'Cost by model', type: 'hbar', w: 6, h: 'M', q: { source: 'spans', measure: 'cost', by: 'model', hours: 24 } },
+] }] });
+
+let dash = null;          // { list, cur, manage, roles, myRole }
+let dashEdit = false;
+const qcache = new Map(); // spec+project -> { at, data }
+const colorMaps = new Map(); // diagram id -> Map(series -> slot): a series keeps its colour while the page lives
+
+async function runQuery(q) {
+  const key = (localStorage.getItem('klepsydra_project') || '') + JSON.stringify(q);
+  const hit = qcache.get(key);
+  if (hit && Date.now() - hit.at < 30000) return hit.data;
+  const data = await api('/v1/query', 'POST', q);
+  qcache.set(key, { at: Date.now(), data });
+  return data;
+}
+
+/* Rows {x, s, y} to { xs, keys, val(key, x), total(x) }. Time axes get every bucket; additive measures fill gaps with 0. */
+function shape(d, data) {
+  const q = d.q, rows = data.rows || [], isTime = q.by === 'time';
+  const sum = new Map(), byKey = new Map();
+  for (const r of rows) {
+    const s = r.s || '', x = isTime ? Math.floor(new Date(r.x).getTime() / 1000) : (r.x || '');
+    sum.set(s, (sum.get(s) || 0) + r.y);
+    if (!byKey.has(s)) byKey.set(s, new Map());
+    byKey.get(s).set(x, r.y);
+  }
+  let keys = [...sum.keys()].sort((a, b) => sum.get(b) - sum.get(a));
+  if (keys.length > 8) { // fold the rest into Other when values add up; otherwise keep the top 8
+    const rest = keys.slice(7);
+    keys = keys.slice(0, 7);
+    if (additive(q.measure)) {
+      const other = new Map();
+      rest.forEach(k => byKey.get(k).forEach((y, x) => other.set(x, (other.get(x) || 0) + y)));
+      byKey.set('Other', other); keys.push('Other');
+    } else keys.push(rest[0]);
+  }
+  let xs;
+  if (isTime) {
+    const step = data.step || 3600, now = Date.now() / 1000;
+    const from = Math.floor((now - (q.hours || 24) * 3600) / step) * step;
+    xs = []; for (let t = from + step; t <= now; t += step) xs.push(t);
+    if (!xs.length) xs = [from];
+  } else {
+    const tot = new Map();
+    keys.forEach(k => byKey.get(k).forEach((y, x) => tot.set(x, (tot.get(x) || 0) + y)));
+    xs = [...tot.keys()].filter(x => !additive(q.measure) || tot.get(x) > 0).sort((a, b) => tot.get(b) - tot.get(a)).slice(0, d.top || 10);
+  }
+  const fill = additive(q.measure) ? 0 : null;
+  const val = (k, x) => byKey.get(k)?.get(x) ?? fill;
+  const cmap = colorMaps.get(d.id) || new Map(); colorMaps.set(d.id, cmap);
+  const stateDim = ['level', 'status'].includes(q.split || (q.by !== 'time' ? q.by : ''));
+  const color = (k) => {
+    if (k === 'Other') return 'var(--muted)';
+    if (stateDim && STATE_C[k]) return STATE_C[k];
+    if (!cmap.has(k)) { const used = new Set(cmap.values()); cmap.set(k, [...Array(8).keys()].find(i => !used.has(i)) ?? 0); }
+    return VIZ[cmap.get(k)];
+  };
+  return { xs, keys, val, color, isTime, step: data.step, total: (x) => keys.reduce((a, k) => a + (val(k, x) || 0), 0) };
+}
+
+const keyName = (d, k) => k === '' ? label(DQ.measures[d.q.source] || [], d.q.measure) : k;
+function xLabel(t, sh, long) {
+  if (!sh.isTime) return String(t);
+  const dt = new Date(t * 1000), day = sh.step >= 86400;
+  if (day) return dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const time = dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return long || sh.xs.length * sh.step > 86400 * 1.5 ? dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + (long ? ', ' + time : '') : time;
+}
+function niceTicks(max) {
+  if (!(max > 0)) max = 1;
+  const raw = max / 4, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= raw);
+  return Array.from({ length: Math.ceil(max / step + 1e-9) + 1 }, (_, i) => +(i * step).toPrecision(12));
+}
+const clip = (s, n) => (s = String(s)).length > n ? s.slice(0, n - 1) + '…' : s;
+
+let tipEl;
+function tip(ev, html) {
+  tipEl ||= Object.assign(document.createElement('div'), { id: 'vtip' });
+  if (!tipEl.isConnected) document.body.append(tipEl);
+  if (!html) { tipEl.hidden = true; return; }
+  tipEl.hidden = false; tipEl.innerHTML = html;
+  const w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+  tipEl.style.left = Math.min(ev.clientX + 14, innerWidth - w - 8) + 'px';
+  tipEl.style.top = Math.max(8, Math.min(ev.clientY + 14, innerHeight - h - 8)) + 'px';
+}
+const tipRows = (d, sh, x, keys) => `<div class="t">${esc(xLabel(x, sh, true))}</div>` + keys.map(k =>
+  `<div class="r"><span><i style="--c:${sh.color(k)}"></i>${esc(clip(keyName(d, k), 40))}</span><b>${esc(fmtVal(d.q.measure, sh.val(k, x)))}</b></div>`).join('');
+
+function legend(d, sh) {
+  return sh.keys.length < 2 ? '' : `<div class="vlegend">${sh.keys.map(k => `<span><i style="--c:${sh.color(k)}"></i>${esc(clip(keyName(d, k), 32))}</span>`).join('')}</div>`;
+}
+function dataTable(d, sh) {
+  const m = d.q.measure;
+  if (!sh.xs.length) return '<div class="pmsg">No data in this range</div>';
+  const head = sh.isTime || d.q.by ? `<th>${esc(sh.isTime ? 'Time' : label(DQ.dims[d.q.source], d.q.by))}</th>` : '';
+  return `<table class="mini"><thead><tr>${head}${sh.keys.map(k => `<th class="num">${esc(clip(keyName(d, k), 30))}</th>`).join('')}</tr></thead><tbody>${
+    sh.xs.map(x => `<tr>${head ? `<td>${esc(xLabel(x, sh, true))}</td>` : ''}${sh.keys.map(k => `<td class="num">${esc(fmtVal(m, sh.val(k, x)))}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+// A bar rounded at its data end only, square on the baseline.
+function barPath(x, y, w, h, r, horizontal) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  if (horizontal) return `M${x},${y}h${w - r}a${r},${r} 0 0 1 ${r},${r}v${h - 2 * r}a${r},${r} 0 0 1 ${-r},${r}h${-(w - r)}z`;
+  return `M${x},${y + h}v${-(h - r)}a${r},${r} 0 0 1 ${r},${-r}h${w - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${h - r}z`;
+}
+
+/* Draws one diagram into its plot element. */
+function drawPlot(el, d, data) {
+  el.__d = d; el.__data = data;
+  const sh = shape(d, data), m = d.q.measure, W = Math.max(120, el.clientWidth), H = el.clientHeight || 200;
+  el.classList.toggle('tablev', d.type === 'table' || !!d.asTable);
+  if (d.type === 'number') {
+    const v = additive(m) ? sh.total('') : (data.rows[0]?.y ?? null);
+    el.innerHTML = `<div class="bignum"><strong>${esc(fmtVal(m, v))}</strong><span>${esc(label(DQ.ranges, d.q.hours || 24))}</span></div>`;
+    return;
+  }
+  if (d.type === 'table' || d.asTable) { el.innerHTML = dataTable(d, sh); return; }
+  if (!data.rows.length) { el.innerHTML = '<div class="pmsg">No data in this range</div>'; return; }
+  const lg = legend(d, sh);
+  el.innerHTML = lg + '<svg role="img"></svg>';
+  const svg = $('svg', el), h = H - (lg ? $('.vlegend', el).offsetHeight + 6 : 0);
+  svg.setAttribute('width', W); svg.setAttribute('height', h);
+  svg.setAttribute('aria-label', `${d.title || label(DQ.measures[d.q.source], m)}: ${sh.keys.length} series. Use the table button for values.`);
+
+  if (d.type === 'donut') {
+    const k = sh.keys[0], parts = sh.xs.map(x => [x, sh.val(k, x) || 0]).filter(([, v]) => v > 0);
+    const tot = parts.reduce((a, [, v]) => a + v, 0) || 1, R = Math.min(h / 2 - 4, W * 0.22), r0 = R * 0.62, cx = R + 6, cy = h / 2;
+    const cmap = new Map(parts.map(([x]) => [x, sh.color(x)]));
+    let a0 = -Math.PI / 2, svgs = '';
+    parts.forEach(([x, v], i) => {
+      const a1 = a0 + (v / tot) * Math.PI * 2, big = a1 - a0 > Math.PI ? 1 : 0, p = (a, rr) => [cx + rr * Math.cos(a), cy + rr * Math.sin(a)];
+      const [x0, y0] = p(a0, R), [x1, y1] = p(Math.min(a1, a0 + Math.PI * 2 - 1e-4), R), [x2, y2] = p(Math.min(a1, a0 + Math.PI * 2 - 1e-4), r0), [x3, y3] = p(a0, r0);
+      svgs += `<path data-i="${i}" d="M${x0},${y0}A${R},${R} 0 ${big} 1 ${x1},${y1}L${x2},${y2}A${r0},${r0} 0 ${big} 0 ${x3},${y3}Z" fill="${cmap.get(x)}" stroke="var(--panel)" stroke-width="2"/>`;
+      a0 = a1;
+    });
+    const lx = cx + R + 18, rowH = 20, shown = Math.max(1, Math.floor((h - 8) / rowH));
+    const labels = parts.slice(0, shown).map(([x, v], i) => `<g transform="translate(${lx},${cy - Math.min(parts.length, shown) * rowH / 2 + i * rowH + 14})">
+      <rect width="10" height="10" y="-9" rx="3" fill="${cmap.get(x)}"/><text class="vlabel" x="16">${esc(clip(x || '(none)', 22))}</text>
+      <text class="vlabel" x="${Math.max(150, W - lx - 4)}" text-anchor="end">${esc(fmtVal(m, v))} · ${Math.round(v / tot * 100)}%</text></g>`).join('');
+    svg.innerHTML = svgs + `<text x="${cx}" y="${cy + 5}" text-anchor="middle" class="vlabel" style="font-size:13px">${esc(fmtVal(m, tot))}</text>` + labels;
+    $$('path', svg).forEach(p => {
+      const [x, v] = parts[+p.dataset.i];
+      p.onmousemove = (e) => tip(e, `<div class="r"><span><i style="--c:${cmap.get(x)}"></i>${esc(x || '(none)')}</span><b>${esc(fmtVal(m, v))}</b></div>`);
+      p.onmouseleave = () => tip();
+    });
+    $('.vlegend', el)?.remove();
+    return;
+  }
+
+  if (d.type === 'hbar') {
+    const k = sh.keys.length === 1 ? sh.keys[0] : null, rowH = 24, n = Math.min(sh.xs.length, Math.max(1, Math.floor(h / rowH)));
+    const xs = sh.xs.slice(0, n), max = Math.max(...xs.map(x => sh.total(x))) || 1, lw = Math.min(160, W * 0.3), vw = 64, bw = W - lw - vw - 8;
+    let out = '';
+    xs.forEach((x, i) => {
+      const y = i * rowH + 4; let x0 = lw;
+      out += `<text class="vlabel" x="${lw - 8}" y="${y + 12}" text-anchor="end">${esc(clip(x || '(none)', 24))}</text>`;
+      sh.keys.forEach((s, j) => {
+        const v = sh.val(s, x) || 0, w = v / max * bw; if (w <= 0) return;
+        const last = j === sh.keys.length - 1 || sh.keys.slice(j + 1).every(t => !(sh.val(t, x) > 0));
+        out += `<path data-x="${i}" d="${last ? barPath(x0, y, Math.max(1, w - (last ? 0 : 2)), 16, 4, true) : `M${x0},${y}h${Math.max(1, w - 2)}v16h${-Math.max(1, w - 2)}z`}" fill="${sh.color(s)}"/>`;
+        x0 += w;
+      });
+      out += `<text class="vlabel" x="${x0 + 6}" y="${y + 12}">${esc(fmtVal(m, k ? sh.val(k, x) : sh.total(x)))}</text>`;
+    });
+    svg.innerHTML = out;
+    $$('path', svg).forEach(p => { const x = xs[+p.dataset.x]; p.onmousemove = (e) => tip(e, tipRows(d, { ...sh, isTime: false }, x, sh.keys)); p.onmouseleave = () => tip(); });
+    return;
+  }
+
+  // line, area, bar: x along the bottom, one y axis from 0
+  const L = 48, Rm = 8, T = 6, B = 22, pw = W - L - Rm, ph = h - T - B;
+  const stacked = d.type !== 'line';
+  const tops = sh.xs.map(x => stacked ? sh.total(x) : Math.max(0, ...sh.keys.map(k => sh.val(k, x) || 0)));
+  const ticks = niceTicks(Math.max(...tops)), ymax = ticks[ticks.length - 1] || 1;
+  const Y = (v) => T + ph - (v / ymax) * ph, n = sh.xs.length;
+  const band = pw / n, X = (i) => L + (d.type === 'bar' ? band * (i + 0.5) : n > 1 ? (i / (n - 1)) * pw : pw / 2);
+  let out = `<g class="ax">${ticks.map(t => `<line x1="${L}" x2="${W - Rm}" y1="${Y(t)}" y2="${Y(t)}"/><text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end">${esc(fmtVal(m, t))}</text>`).join('')}`;
+  const every = Math.max(1, Math.ceil(n / Math.max(2, Math.floor(pw / 90))));
+  sh.xs.forEach((x, i) => { if (i % every === 0) out += `<text x="${X(i)}" y="${h - 6}" text-anchor="middle">${esc(clip(xLabel(x, sh), 14))}</text>`; });
+  out += '</g>';
+  if (d.type === 'bar') {
+    const bw = Math.max(1, Math.min(40, band * 0.72));
+    sh.xs.forEach((x, i) => {
+      let base = 0;
+      const live = sh.keys.filter(k => sh.val(k, x) > 0);
+      live.forEach((k, j) => {
+        const v = sh.val(k, x), y0 = Y(base), y1 = Y(base + v), hgt = Math.max(1, y0 - y1 - (j < live.length - 1 ? 0 : 0));
+        out += j === live.length - 1 ? `<path d="${barPath(X(i) - bw / 2, y1, bw, hgt, 4)}" fill="${sh.color(k)}"/>`
+          : `<rect x="${X(i) - bw / 2}" y="${y1 + 2}" width="${bw}" height="${Math.max(0, hgt - 2)}" fill="${sh.color(k)}"/>`;
+        base += v;
+      });
+    });
+  } else {
+    let acc = sh.xs.map(() => 0);
+    sh.keys.forEach(k => {
+      const vals = sh.xs.map(x => sh.val(k, x));
+      if (d.type === 'area') {
+        const top = vals.map((v, i) => acc[i] + (v || 0));
+        const pts = top.map((v, i) => `${X(i)},${Y(v)}`).join(' '), back = acc.map((v, i) => `${X(i)},${Y(v)}`).reverse().join(' ');
+        out += `<polygon points="${pts} ${back}" fill="${sh.color(k)}" fill-opacity=".85" stroke="var(--panel)" stroke-width="2" stroke-linejoin="round"/>`;
+        acc = top;
+      } else {
+        // gaps (no value) break the line instead of drawing a fake zero
+        const segs = []; let cur = [];
+        vals.forEach((v, i) => { if (v == null) { if (cur.length) segs.push(cur); cur = []; } else cur.push(`${X(i)},${Y(v)}`); });
+        if (cur.length) segs.push(cur);
+        segs.forEach(sg => { out += sg.length > 1 ? `<polyline points="${sg.join(' ')}" fill="none" stroke="${sh.color(k)}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`
+          : `<circle cx="${sg[0].split(',')[0]}" cy="${sg[0].split(',')[1]}" r="3" fill="${sh.color(k)}"/>`; });
+      }
+    });
+  }
+  out += `<line class="xh" x1="0" x2="0" y1="${T}" y2="${T + ph}" stroke="var(--seam-2)" visibility="hidden"/><rect class="hit" x="${L}" y="${T}" width="${pw}" height="${ph}" fill="transparent"/>`;
+  svg.innerHTML = out;
+  const hit = $('.hit', svg), xh = $('.xh', svg);
+  hit.onmousemove = (e) => {
+    const bx = svg.getBoundingClientRect().left, px = e.clientX - bx;
+    const i = d.type === 'bar' ? Math.min(n - 1, Math.max(0, Math.floor((px - L) / band))) : Math.round(Math.min(n - 1, Math.max(0, (px - L) / (pw || 1) * (n - 1))));
+    xh.setAttribute('x1', X(i)); xh.setAttribute('x2', X(i)); xh.setAttribute('visibility', 'visible');
+    tip(e, tipRows(d, sh, sh.xs[i], sh.keys));
+  };
+  hit.onmouseleave = () => { xh.setAttribute('visibility', 'hidden'); tip(); };
+}
+
+const plotObserver = new ResizeObserver(entries => entries.forEach(en => {
+  const el = en.target;
+  if (el.__d && Math.abs((el.__w || 0) - en.contentRect.width) > 2) { el.__w = en.contentRect.width; drawPlot(el, el.__d, el.__data); }
+}));
+
+async function loadPlot(el, d) {
+  el.innerHTML = '<div class="pmsg"><span class="loading" style="padding:0">Loading…</span></div>';
+  try {
+    const q = { ...d.q, filters: (d.q.filters || []).filter(f => f.field && f.value !== '') };
+    if (d.type === 'number') { delete q.by; delete q.split; }
+    if (['line', 'area'].includes(d.type)) q.by = 'time';
+    if (d.type === 'donut' || d.type === 'hbar') { if (!q.by || q.by === 'time') q.by = DQ.dims[q.source][0][0]; if (d.type === 'donut') delete q.split; }
+    d.q = { ...d.q, by: q.by, split: q.split };
+    const data = await runQuery(q);
+    el.__w = el.clientWidth;
+    drawPlot(el, d, data);
+    plotObserver.observe(el);
+  } catch (e) { el.innerHTML = `<div class="pmsg">${esc(e.message)}</div>`; }
+}
+
+/* ---------- the page ---------- */
+function dashHref(id, manage = dash?.manage) { return '#dash' + (id ? '&dash=' + id : '') + (manage ? '&role=' + encodeURIComponent(manage) : ''); }
+
+async function dashView(q) {
+  const manage = me.is_admin && q.role ? q.role : '';
+  const res = await api('/v1/dashboards' + (manage ? '?role=' + encodeURIComponent(manage) : ''));
+  const cur = res.dashboards.find(d => d.id === q.dash) || res.dashboards[0] || null;
+  if (dash?.cur?.id !== cur?.id || dash?.manage !== manage) dashEdit = false;
+  dash = { list: res.dashboards, cur, manage, roles: res.roles, myRole: res.role };
+  drawDash();
+}
+
+function drawDash() {
+  const { list, cur, manage, roles } = dash;
+  const adminBar = me.is_admin ? `<select id="roleSel" aria-label="Edit the dashboards of a role"><option value="">My dashboards</option>${
+    roles.map(r => `<option value="${esc(r)}" ${r === manage ? 'selected' : ''}>Role: ${esc(r)}</option>`).join('')}</select>` : '';
+  const actions = `${adminBar}<button class="btn" id="dNew">${icon('plus')}New dashboard</button>${cur ? `<button class="btn" id="dRefresh">${icon('refresh')}Refresh</button>
+    <button class="btn ${dashEdit ? 'primary' : ''}" id="dEdit">${dashEdit ? 'Done' : 'Edit'}</button>` : ''}`;
+  const banner = manage ? `<div class="callout"><p style="margin:0">You are editing the default dashboards of the <b>${esc(manage)}</b> role. Users with this role see them, and can change them into their own copy.</p>
+      <div class="form-row" style="margin-top:10px"><button class="btn sm" id="roleNew">${icon('plus')}New role</button>${['admin', 'member'].includes(manage) ? '' : '<button class="btn sm danger" id="roleDel">Delete this role</button>'}<a class="btn sm ghost" href="#dash">Back to my dashboards</a></div></div>`
+    : cur?.source ? `<div class="callout"><p style="margin:0">This is your own copy of a dashboard of the <b>${esc(dash.myRole)}</b> role. <button class="btn sm" id="dReset">Go back to the role's version</button></p></div>`
+    : cur?.role && dashEdit ? `<div class="callout"><p style="margin:0">This dashboard comes with your role. Your changes make your own copy; the role's version stays as it is.</p></div>` : '';
+  const tabs = list.length > 1 ? `<nav class="dash-tabs" aria-label="Dashboards">${list.map(d => `<a href="${dashHref(d.id)}" ${d.id === cur?.id ? 'aria-current="page"' : ''}>${esc(d.name)}</a>`).join('')}</nav>` : '';
+  const title = cur ? (dashEdit ? `<input id="dName" value="${esc(cur.name)}" aria-label="Dashboard name" style="font-size:18px;height:34px;width:min(420px,60vw)">` : esc(cur.name)) : 'Dashboards';
+  const body = !cur ? `<section class="panel"><div class="empty"><h3>${manage ? `No dashboards for the ${esc(manage)} role yet` : 'No dashboards yet'}</h3>
+      <p>A dashboard is cards of diagrams over this project's traces and logs. Start one; it comes with an overview card you can change or remove.</p>
+      <p style="margin-top:14px"><button class="btn primary" id="dNew2">${icon('plus')}New dashboard</button></p></div></section>`
+    : `<div class="dgrid-cards">${cur.layout.cards.map((c, ci) => cardHTML(c, ci)).join('')}</div>${cur.layout.cards.length ? '' : '<section class="panel"><div class="empty"><h3>This dashboard is empty</h3><p>Use <b>Edit</b>, then <b>Add card</b>.</p></div></section>'}
+      ${dashEdit ? `<div class="form-row" style="margin-top:16px"><button class="btn" id="cAdd">${icon('plus')}Add card</button><button class="btn" id="cTpl">${icon('plus')}Add a saved card</button><button class="btn danger" id="dDel" style="margin-left:auto">Delete dashboard</button></div>` : ''}`;
+  render(pageHead(title, { sub: manage ? '' : 'Diagrams show the project picked on the left.', actions }) + banner + tabs + `<div class="${dashEdit ? 'editing' : ''}" id="dRoot">${body}</div>`);
+  wireDash();
+  $$('.plot[data-at]').forEach(el => { const [ci, di] = el.dataset.at.split(':').map(Number); loadPlot(el, cur.layout.cards[ci].diagrams[di]); });
+}
+
+function widthSel(kind, ci, di, w) {
+  return `<select class="wsel" data-kind="${kind}" data-c="${ci}" data-d="${di}" aria-label="Width" style="height:26px;font-size:12px;padding-left:8px">${DQ.widths.map(([v, t]) => `<option value="${v}" ${v === w ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+}
+function cardHTML(c, ci) {
+  const e = dashEdit, n = dash.cur.layout.cards.length;
+  return `<section class="panel dcard" style="--w:${c.w || 6}" data-kind="card" data-c="${ci}" ${e ? 'draggable="true"' : ''}>
+    <div class="panel-head">${e ? '<span class="grip" aria-hidden="true">⋮⋮</span>' : ''}${e ? `<input class="cTitle" data-c="${ci}" value="${esc(c.title || '')}" aria-label="Card title" placeholder="Card title">` : `<h2>${esc(c.title || '')}</h2>`}
+      ${e ? `<div class="end">${widthSel('card', ci, -1, c.w || 6)}
+        <button class="btn sm icon ghost" data-mv="card" data-c="${ci}" data-by="-1" aria-label="Move card earlier" ${ci === 0 ? 'disabled' : ''}>◀</button>
+        <button class="btn sm icon ghost" data-mv="card" data-c="${ci}" data-by="1" aria-label="Move card later" ${ci === n - 1 ? 'disabled' : ''}>▶</button>
+        <button class="btn sm" data-act="dAdd" data-c="${ci}">${icon('plus')}Diagram</button><button class="btn sm" data-act="cSave" data-c="${ci}">Save card</button>
+        <button class="btn sm danger" data-act="cDel" data-c="${ci}" aria-label="Remove card">✕</button></div>` : ''}</div>
+    <div class="dgrid" data-kind="diag" data-c="${ci}" data-d="${c.diagrams.length}">${c.diagrams.map((d, di) => diagHTML(d, ci, di, c.diagrams.length)).join('') || (e ? '<p class="muted" style="grid-column:span 12;margin:6px 2px">Add a diagram, or drag one here.</p>' : '')}</div>
+  </section>`;
+}
+function diagHTML(d, ci, di, n) {
+  const e = dashEdit;
+  return `<figure class="diag" style="--w:${d.w || 12}" data-w="${d.w || 12}" data-kind="diag" data-c="${ci}" data-d="${di}" ${e ? 'draggable="true"' : ''}>
+    <figcaption>${e ? '<span class="grip" aria-hidden="true">⋮⋮</span>' : ''}<b>${esc(d.title || label(DQ.measures[d.q.source] || [], d.q.measure))}</b>
+      <span class="end">${d.type !== 'number' && d.type !== 'table' ? `<button class="btn sm ghost" data-act="tbl" data-c="${ci}" data-d="${di}" aria-pressed="${!!d.asTable}">${d.asTable ? 'Chart' : 'Table'}</button>` : ''}
+      ${e ? `${widthSel('diag', ci, di, d.w || 12)}<button class="btn sm icon ghost" data-mv="diag" data-c="${ci}" data-d="${di}" data-by="-1" aria-label="Move diagram earlier" ${di === 0 ? 'disabled' : ''}>◀</button>
+        <button class="btn sm icon ghost" data-mv="diag" data-c="${ci}" data-d="${di}" data-by="1" aria-label="Move diagram later" ${di === n - 1 ? 'disabled' : ''}>▶</button>
+        <button class="btn sm" data-act="dEditD" data-c="${ci}" data-d="${di}">Edit</button><button class="btn sm danger" data-act="dDelD" data-c="${ci}" data-d="${di}" aria-label="Remove diagram">✕</button>` : ''}</span></figcaption>
+    <div class="plot" data-at="${ci}:${di}" style="--h:${DQ.heights[d.h || 'M']}px"></div></figure>`;
+}
+
+let saveTimer, saving = Promise.resolve();
+function saveDash(now) {
+  clearTimeout(saveTimer);
+  const run = () => { saving = saving.then(async () => {
+    const cur = dash.cur;
+    try {
+      const r = await api(`/v1/dashboards/${cur.id}${dash.manage ? '?manage=true' : ''}`, 'PUT', { name: cur.name, layout: cur.layout });
+      if (r.id !== cur.id) { // the first change to a role dashboard made the user's own copy
+        const old = cur.id; cur.source = old; cur.id = r.id; cur.role = null;
+        history.replaceState(null, '', dashHref(r.id)); toast('Saved as your own copy');
+        const i = dash.list.findIndex(d => d.id === old); if (i >= 0) dash.list[i] = cur;
+      }
+    } catch (e) { toast('Not saved: ' + e.message, true); }
+  }); };
+  if (now) run(); else saveTimer = setTimeout(run, 500);
+}
+const redraw = () => { drawDash(); saveDash(); };
+
+function moveItem(src, dst) {
+  const cards = dash.cur.layout.cards;
+  if (src.kind === 'card') {
+    if (dst.c < 0 || dst.c >= cards.length || dst.c === src.c) return;
+    const [c] = cards.splice(src.c, 1); cards.splice(dst.c, 0, c);
+  } else {
+    const from = cards[src.c].diagrams, to = cards[dst.c].diagrams;
+    if (dst.d < 0 || (from === to && (dst.d === src.d || dst.d >= from.length))) return;
+    const [d] = from.splice(src.d, 1); to.splice(Math.min(dst.d, to.length), 0, d);
+  }
+  redraw();
+}
+
+function wireDash() {
+  const guard = (fn) => async (ev) => { ev?.preventDefault?.(); try { await fn(ev); } catch (e) { toast(e.message, true); } };
+  const cur = dash.cur, cards = cur?.layout.cards;
+  $('#roleSel') && ($('#roleSel').onchange = (e) => { location.hash = e.target.value ? '#dash&role=' + encodeURIComponent(e.target.value) : '#dash'; });
+  const create = guard(async () => {
+    const name = prompt('Name of the new dashboard', 'Overview'); if (!name) return;
+    const r = await api('/v1/dashboards', 'POST', { name, role: dash.manage || undefined, layout: starterLayout() });
+    dashEdit = false; location.hash = dashHref(r.id).slice(1);
+  });
+  $('#dNew').onclick = create; $('#dNew2') && ($('#dNew2').onclick = create);
+  $('#roleNew') && ($('#roleNew').onclick = guard(async () => {
+    const name = prompt('Name of the new role (e.g. support, ml-team)'); if (!name) return;
+    const r = await api('/admin/roles', 'POST', { name }); toast(`Role ${r.name} created. Give it to users on the Admin page.`);
+    location.hash = '#dash&role=' + encodeURIComponent(r.name);
+  }));
+  $('#roleDel') && ($('#roleDel').onclick = guard(async () => {
+    if (!confirm(`Delete the ${dash.manage} role and its dashboards? Its users go back to the admin or member dashboards.`)) return;
+    await api('/admin/roles/' + encodeURIComponent(dash.manage), 'DELETE'); location.hash = '#dash';
+  }));
+  if (!cur) return;
+  $('#dRefresh').onclick = () => { qcache.clear(); drawDash(); };
+  $('#dEdit').onclick = () => { dashEdit = !dashEdit; drawDash(); };
+  $('#dReset') && ($('#dReset').onclick = guard(async () => {
+    if (!confirm('Drop your changes and use the role\'s version of this dashboard again?')) return;
+    await api('/v1/dashboards/' + cur.id, 'DELETE'); route();
+  }));
+  $('#dName') && ($('#dName').onchange = (e) => { cur.name = e.target.value.trim() || cur.name; saveDash(); });
+  $('#dDel') && ($('#dDel').onclick = guard(async () => {
+    if (!confirm(`Delete the dashboard "${cur.name}"?${cur.role ? ' Every user of this role loses it.' : ''}`)) return;
+    await api('/v1/dashboards/' + cur.id, 'DELETE'); location.hash = dashHref(null).slice(1); route();
+  }));
+  $('#cAdd') && ($('#cAdd').onclick = () => { cards.push({ id: uid(), title: 'New card', w: 6, diagrams: [] }); redraw(); });
+  $('#cTpl') && ($('#cTpl').onclick = guard(templatesDialog));
+  $$('.cTitle').forEach(i => i.onchange = () => { cards[+i.dataset.c].title = i.value; saveDash(); });
+  $$('.wsel').forEach(s => s.onchange = () => {
+    const c = cards[+s.dataset.c]; (s.dataset.kind === 'card' ? c : c.diagrams[+s.dataset.d]).w = +s.value; redraw();
+  });
+  $$('[data-mv]').forEach(b => b.onclick = () => {
+    const by = +b.dataset.by, c = +b.dataset.c;
+    if (b.dataset.mv === 'card') moveItem({ kind: 'card', c }, { c: c + by });
+    else moveItem({ kind: 'diag', c, d: +b.dataset.d }, { c, d: +b.dataset.d + by });
+  });
+  $$('[data-act]').forEach(b => b.onclick = guard(async () => {
+    const c = +b.dataset.c, di = +b.dataset.d, card = cards[c];
+    switch (b.dataset.act) {
+      case 'tbl': { const d = card.diagrams[di]; d.asTable = !d.asTable; const el = $(`.plot[data-at="${c}:${di}"]`); b.textContent = d.asTable ? 'Chart' : 'Table'; b.setAttribute('aria-pressed', d.asTable); drawPlot(el, d, el.__data || { rows: [] }); return; }
+      case 'dAdd': return diagramDialog(c, -1);
+      case 'dEditD': return diagramDialog(c, di);
+      case 'dDelD': card.diagrams.splice(di, 1); return redraw();
+      case 'cDel': if (card.diagrams.length && !confirm(`Remove the card "${card.title}" and its ${card.diagrams.length} diagrams?`)) return; cards.splice(c, 1); return redraw();
+      case 'cSave': {
+        const name = prompt('Save this card for reuse in any dashboard. Name:', card.title || 'Card'); if (!name) return;
+        await api('/v1/cards', 'POST', { name, card: { ...card, id: undefined } }); return toast(`Saved "${name}". Add it to any dashboard with "Add a saved card".`);
+      }
+    }
+  }));
+  if (!dashEdit) return;
+  let src = null;
+  $$('[draggable=true]').forEach(el => {
+    el.ondragstart = (e) => {
+      if (e.target.closest('input, select, button')) return e.preventDefault();
+      e.stopPropagation(); src = { kind: el.dataset.kind, c: +el.dataset.c, d: +el.dataset.d };
+      e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); el.classList.add('dragging');
+    };
+    el.ondragend = () => { el.classList.remove('dragging'); $$('.drop').forEach(x => x.classList.remove('drop')); src = null; };
+  });
+  $$('[data-kind]').forEach(el => {
+    el.ondragover = (e) => { if (!src || src.kind !== el.dataset.kind) return; e.preventDefault(); e.stopPropagation(); el.classList.add('drop'); };
+    el.ondragleave = () => el.classList.remove('drop');
+    el.ondrop = (e) => { if (!src || src.kind !== el.dataset.kind) return; e.preventDefault(); e.stopPropagation(); const s = src; src = null; moveItem(s, { c: +el.dataset.c, d: +el.dataset.d }); };
+  });
+}
+
+function dialog(html) {
+  const dlg = document.createElement('dialog'); dlg.className = 'dlg'; dlg.innerHTML = html;
+  document.body.append(dlg); dlg.addEventListener('close', () => dlg.remove()); dlg.showModal(); return dlg;
+}
+const opts = (list, v) => list.map(([k, t]) => `<option value="${esc(k)}" ${String(k) === String(v ?? '') ? 'selected' : ''}>${esc(t)}</option>`).join('');
+
+function diagramDialog(ci, di) {
+  const card = dash.cur.layout.cards[ci];
+  const d = di >= 0 ? JSON.parse(JSON.stringify(card.diagrams[di])) : { id: uid(), title: '', type: 'line', w: 6, h: 'M', q: { source: 'traces', measure: 'count', by: 'time', hours: 24, filters: [] } };
+  d.q.filters ||= [];
+  const dlg = dialog(`<form><div class="panel-head"><h2>${di >= 0 ? 'Edit diagram' : 'New diagram'}</h2></div>
+    <div class="body"><div class="fields">
+      <label class="field"><span>Title</span><input name="dtitle" value="${esc(d.title)}" placeholder="Shown above the diagram"></label>
+      <div class="form-row" style="flex-wrap:nowrap"><label class="field" style="flex:1"><span>Chart</span><select name="type">${opts(DQ.types, d.type)}</select></label>
+        <label class="field" style="width:84px"><span>Height</span><select name="h">${opts([['S', 'Small'], ['M', 'Medium'], ['L', 'Large']], d.h)}</select></label></div>
+      <label class="field"><span>Data</span><select name="source">${opts(DQ.sources, d.q.source)}</select></label>
+      <label class="field"><span>Measure</span><select name="measure"></select></label>
+      <label class="field" data-for="by"><span>Group by</span><select name="by"></select></label>
+      <label class="field" data-for="split"><span>Split into series by</span><select name="split"></select></label>
+      <label class="field" data-for="top"><span>Show the top</span><select name="top">${opts([[5, '5'], [10, '10'], [20, '20'], [50, '50']], d.top || 10)}</select></label>
+      <label class="field"><span>Time range</span><select name="hours">${opts(DQ.ranges, d.q.hours || 24)}</select></label>
+      <div class="field"><span>Filters</span><div id="flt" style="display:grid;gap:4px"></div><button type="button" class="btn sm" id="fAdd" style="justify-self:start">${icon('plus')}Filter</button></div>
+    </div><div class="preview"><div class="muted" style="font-size:12px;margin-bottom:6px">Preview</div><div class="plot" id="pv" style="--h:280px"></div></div></div>
+    <div class="foot"><button type="button" class="btn" value="cancel" id="dCancel">Cancel</button><button class="btn primary">${di >= 0 ? 'Save' : 'Add diagram'}</button></div></form>`);
+  const f = $('form', dlg);
+  const sync = () => {
+    const src = f.source.value, type = f.type.value, dims = DQ.dims[src];
+    const meas = DQ.measures[src], m = meas.some(([k]) => k === f.measure.value) ? f.measure.value : (meas.some(([k]) => k === d.q.measure) ? d.q.measure : 'count');
+    f.measure.innerHTML = opts(meas, m);
+    const byList = type === 'bar' || type === 'table' ? [...(type === 'table' ? [['', 'Nothing']] : []), ['time', 'Time'], ...dims] : dims;
+    const by = byList.some(([k]) => k === f.by.value) ? f.by.value : byList.some(([k]) => k === d.q.by) ? d.q.by : byList[0][0];
+    f.by.innerHTML = opts(byList, by);
+    const split = dims.some(([k]) => k === f.split.value) ? f.split.value : dims.some(([k]) => k === d.q.split) ? d.q.split : '';
+    f.split.innerHTML = opts([['', 'Nothing'], ...dims], split);
+    $('[data-for=by]', f).hidden = ['number', 'line', 'area'].includes(type);
+    $('[data-for=split]', f).hidden = ['number', 'donut', 'hbar'].includes(type);
+    $('[data-for=top]', f).hidden = !(['hbar', 'donut'].includes(type) || (['bar', 'table'].includes(type) && by && by !== 'time'));
+    $$('.filter', f).forEach(row => { const s = $('[name=ff]', row), v = s.value; s.innerHTML = opts(dims, v); });
+  };
+  const filterRow = (fl = { field: '', op: 'eq', value: '' }) => {
+    const row = document.createElement('div'); row.className = 'filter';
+    row.innerHTML = `<select name="ff" aria-label="Field">${opts(DQ.dims[f.source.value], fl.field)}</select><select name="fo" aria-label="Condition">${opts([['eq', 'is'], ['ne', 'is not'], ['contains', 'contains']], fl.op)}</select>
+      <input name="fv" value="${esc(fl.value)}" aria-label="Value" placeholder="value"><button type="button" class="btn sm icon ghost" aria-label="Remove filter">✕</button>`;
+    $('button', row).onclick = () => { row.remove(); preview(); };
+    $('#flt', f).append(row);
+  };
+  const read = () => {
+    sync();
+    const type = f.type.value;
+    return { ...d, title: f.dtitle.value.trim(), type, h: f.h.value, top: +f.top.value, asTable: false, q: {
+      source: f.source.value, measure: f.measure.value, hours: +f.hours.value,
+      by: ['number'].includes(type) ? undefined : ['line', 'area'].includes(type) ? 'time' : f.by.value || undefined,
+      split: ['number', 'donut', 'hbar'].includes(type) ? undefined : f.split.value || undefined,
+      filters: $$('.filter', f).map(r => ({ field: $('[name=ff]', r).value, op: $('[name=fo]', r).value, value: $('[name=fv]', r).value })).filter(x => x.value !== ''),
+    } };
+  };
+  let pt;
+  const preview = () => { clearTimeout(pt); pt = setTimeout(() => { const nd = read(); colorMaps.delete(nd.id); loadPlot($('#pv', f), nd); }, 250); };
+  d.q.filters.forEach(filterRow);
+  sync(); preview();
+  f.onchange = preview; f.oninput = (e) => { if (e.target.name === 'fv' || e.target.name === 'dtitle') preview(); };
+  $('#fAdd', f).onclick = () => filterRow();
+  $('#dCancel', f).onclick = () => dlg.close();
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const nd = read(); delete nd.asTable;
+    if (di >= 0) card.diagrams[di] = nd; else card.diagrams.push(nd);
+    dlg.close(); redraw();
+  };
+}
+
+async function templatesDialog() {
+  const list = await api('/v1/cards');
+  const dlg = dialog(`<div class="panel-head"><h2>Add a saved card</h2><button class="btn sm ghost end" id="tClose" style="margin-left:auto">Close</button></div>
+    ${list.length ? list.map((t, i) => `<div class="tpl"><div style="flex:1;min-width:0"><b>${esc(t.name)}</b><div class="muted">${t.card.diagrams.length} diagram${t.card.diagrams.length === 1 ? '' : 's'}${t.by ? ' · saved by ' + esc(t.by) : ''}</div></div>
+      <button class="btn sm primary" data-i="${i}">Add</button>${t.mine || me.is_admin ? `<button class="btn sm danger" data-del="${i}" aria-label="Delete saved card ${esc(t.name)}">Delete</button>` : ''}</div>`).join('')
+      : '<div class="empty"><h3>No saved cards yet</h3><p>In edit mode, use <b>Save card</b> on any card to reuse it here.</p></div>'}`);
+  $('#tClose', dlg).onclick = () => dlg.close();
+  $$('[data-i]', dlg).forEach(b => b.onclick = () => {
+    const t = JSON.parse(JSON.stringify(list[+b.dataset.i].card));
+    t.id = uid(); t.diagrams.forEach(d => { d.id = uid(); });
+    dash.cur.layout.cards.push(t); dlg.close(); redraw();
+  });
+  $$('[data-del]', dlg).forEach(b => b.onclick = async () => {
+    const t = list[+b.dataset.del];
+    if (!confirm(`Delete the saved card "${t.name}"? Dashboards that already use it keep their copy.`)) return;
+    try { await api('/v1/cards/' + t.id, 'DELETE'); dlg.close(); templatesDialog(); } catch (e) { toast(e.message, true); }
+  });
+}
+
 const views = {
+  dash: (q) => dashView(q),
+
   async traces(q) {
     const n = Math.min(+q.n || 50, 500);
     const qs = new URLSearchParams({ limit: n, ...listApi(q) });
@@ -1210,7 +1805,9 @@ const views = {
   },
 
   async admin() {
-    const [projects, users] = await Promise.all([api('/admin/projects'), api('/admin/users')]);
+    const [projects, users, dashInfo] = await Promise.all([api('/admin/projects'), api('/admin/users'), me.dashboards ? api('/v1/dashboards') : null]);
+    const droles = dashInfo ? dashInfo.roles.filter(r => r !== 'admin' && r !== 'member') : [];
+    const drole = (u) => `<select name="drole" aria-label="Dashboard role"><option value="">${u.is_admin ? 'admin' : 'member'} (by permission)</option>${droles.map(r => `<option value="${esc(r)}" ${u.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>`;
     const checks = (u) => multiSelect({ name: 'p', label: 'Projects', none: 'No projects', search: true, options: projects.map(p => ({ value: p.id, label: p.name })), selected: u ? u.projects : [] });
     const role = (u) => `<select name="role" aria-label="Role"><option value="member">Member</option><option value="admin" ${u?.is_admin ? 'selected' : ''}>Admin</option></select>`;
     const key = flash; flash = null;
@@ -1241,6 +1838,7 @@ const views = {
           { h: 'Password', v: u => u.has_password ? 'Set' : DASH },
           { h: 'Role', v: u => role(u) },
           { h: 'Projects', v: u => checks(u) },
+          ...(dashInfo ? [{ h: 'Dashboards', v: u => drole(u) }] : []),
           { h: '', v: u => `<div class="user-actions" data-user="${u.id}"><button class="btn sm" data-act="save">Save</button><button class="btn sm" data-act="password">Set password</button><button class="btn sm danger" data-act="delete">Delete</button></div>` },
         ] })}
       </section>`);
@@ -1261,12 +1859,12 @@ const views = {
     });
     $$('[data-act]').forEach(b => b.onclick = guard(async () => {
       const box = b.closest('[data-user]'), tr = b.closest('tr'), id = box.dataset.user, act = b.dataset.act;
-      if (act === 'save') { await api(`/admin/users/${id}`, 'PUT', { is_admin: $('[name=role]', tr).value === 'admin', project_ids: ids(tr) }); toast('Saved'); await loadMe(); return route(); }
+      if (act === 'save') { await api(`/admin/users/${id}`, 'PUT', { is_admin: $('[name=role]', tr).value === 'admin', project_ids: ids(tr), role: $('[name=drole]', tr)?.value }); toast('Saved'); await loadMe(); return route(); }
       if (act === 'delete') { if (!confirm('Delete this user? They lose access at once.')) return; await api(`/admin/users/${id}`, 'DELETE'); toast('User deleted'); return route(); }
       if (tr.nextElementSibling?.classList.contains('pw-row')) return tr.nextElementSibling.remove();
       const row = document.createElement('tr');
       row.className = 'pw-row';
-      row.innerHTML = `<td colspan="5"><form class="form-row"><input type="password" name="pw" placeholder="New password, 8+ characters" autocomplete="new-password" required minlength="8" aria-label="New password"><button class="btn primary sm">Set password</button><button type="button" class="btn ghost sm">Cancel</button></form></td>`;
+      row.innerHTML = `<td colspan="9"><form class="form-row"><input type="password" name="pw" placeholder="New password, 8+ characters" autocomplete="new-password" required minlength="8" aria-label="New password"><button class="btn primary sm">Set password</button><button type="button" class="btn ghost sm">Cancel</button></form></td>`;
       tr.after(row);
       $('input', row).focus();
       $('button[type=button]', row).onclick = () => row.remove();
@@ -1385,6 +1983,7 @@ async function loadMe() {
   $('#role').textContent = me.is_admin ? 'Admin' : 'Member';
   $('#avatar').textContent = (me.name || me.email).replace(/[^a-z0-9]/gi, ' ').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   $$('nav [data-tab=admin], nav [data-tab=transfer]').forEach(a => { a.hidden = !me.is_admin; });
+  $('nav [data-tab=dash]').hidden = !me.dashboards;
 }
 
 async function route() {
@@ -1398,7 +1997,7 @@ async function route() {
   const tab = view === 'trace' ? 'traces' : view;
   $$('nav [data-tab]').forEach(a => a.toggleAttribute('aria-current', false));
   $(`nav [data-tab=${tab}]`)?.setAttribute('aria-current', 'page');
-  document.title = (tab === 'transfer' ? 'Move data' : tab[0].toUpperCase() + tab.slice(1)) + ' · Klepsydra';
+  document.title = ({ transfer: 'Move data', dash: 'Dashboards' }[tab] || tab[0].toUpperCase() + tab.slice(1)) + ' · Klepsydra';
   if (view !== 'admin' && view !== 'transfer' && !me.projects.length) return render(`<div class="empty"><h3>You have no projects yet</h3><p>Ask an admin to add you to a project.</p></div>`);
   $('#app').innerHTML = '<div class="loading">Loading…</div>';
   try { await views[view](q); $('#app').scrollTop = 0; } catch (e) {
@@ -1407,7 +2006,7 @@ async function route() {
     render(`<div class="callout err"><p><b>Could not load this page.</b></p><p style="margin:0">${esc(e.message)}</p></div>`);
   }
 }
-$('#project').onchange = () => { localStorage.setItem('klepsydra_project', $('#project').value); location.hash = 'traces'; route(); };
+$('#project').onchange = () => { localStorage.setItem('klepsydra_project', $('#project').value); if (!location.hash.startsWith('#dash')) location.hash = 'traces'; route(); };
 $('#logout').onclick = async () => { await api('/auth/logout', 'POST', {}); me = null; history.replaceState(null, '', location.pathname); route(); };
 window.onhashchange = route;
 route();
