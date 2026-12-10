@@ -79,8 +79,14 @@ services:
       OPENAI_API_VERSION: ${OPENAI_API_VERSION:-2024-10-21}
       LLM_DEFAULT_MODEL: ${LLM_DEFAULT_MODEL:-}  # pre-filled model / deployment name
 
-      # ---- Dashboards (cards of diagrams, per role and per user). false leaves the whole feature out. ----
-      KLEPSYDRA_DASHBOARDS: ${KLEPSYDRA_DASHBOARDS:-true}
+      # ---- Modules: which parts run. A comma list of
+      #   traces, sessions, logs, prompts, datasets, experiments, dashboards, transfer, ui
+      # or "all"; "-name" leaves one out. Examples:
+      #   all,-ui                  the API only, for your own front end
+      #   traces,sessions,ui       tracing only
+      #   prompts,datasets,ui      no ClickHouse needed: remove the clickhouse service and its depends_on below
+      # A module that is off has no API routes and no menu entry. Sign-in, users and projects are always on.
+      KLEPSYDRA_MODULES: ${KLEPSYDRA_MODULES:-all}
 
       # ---- Logs ----
       # OpenTelemetry protobuf on POST /v1/logs (JSON is always accepted). false = JSON only.

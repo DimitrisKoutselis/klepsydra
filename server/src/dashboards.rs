@@ -1,5 +1,5 @@
-//! Dashboards: cards of diagrams over a project's traces and logs. Off with KLEPSYDRA_DASHBOARDS=false, which leaves
-//! every route out, so a lean deployment pays nothing at run time.
+//! Dashboards: cards of diagrams over a project's traces and logs. The "dashboards" module (see modules.rs); when it
+//! is off every route is left out, so a lean deployment pays nothing at run time.
 //!
 //! A diagram's data comes from a small query builder (source, measure, group by, split, filters), turned into SQL
 //! from fixed lists only, and always limited to the project the request is allowed to read.
@@ -14,16 +14,11 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::sync::LazyLock;
 use uuid::Uuid;
-
-pub static ON: LazyLock<bool> = LazyLock::new(|| {
-    !matches!(std::env::var("KLEPSYDRA_DASHBOARDS").unwrap_or_default().to_ascii_lowercase().as_str(), "false" | "0" | "off" | "no")
-});
 
 /// Every dashboard route, or none when the feature is off.
 pub fn routes() -> Router<AppState> {
-    if !*ON {
+    if !crate::modules::M.on("dashboards") {
         return Router::new();
     }
     Router::new()
@@ -125,6 +120,10 @@ fn step(secs: u64) -> u64 {
 /// The SQL and parameters for one diagram.
 fn build(p: Uuid, q: &Spec) -> Result<(String, Vec<(&'static str, String)>, Option<u64>), ApiError> {
     let (table, col, extra) = source(&q.source).ok_or_else(|| bad("unknown source"))?;
+    let mods = &*crate::modules::M;
+    if !(if q.source == "logs" { mods.on("logs") } else { mods.spans() }) {
+        return Err(bad("that source's module is off on this server"));
+    }
     let m = measure(&q.source, &q.measure).ok_or_else(|| bad("unknown measure for this source"))?;
     let secs = (q.hours.unwrap_or(24.0).clamp(0.1, 24.0 * 366.0) * 3600.0) as u64;
     let mut bucket = None;

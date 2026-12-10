@@ -218,8 +218,41 @@ use the Dashboards column on the Admin page. In that role view, admins build the
 A user who changes a role dashboard gets their own copy; the role's version stays as it is. **Go back to the role's
 version** drops the copy. Users can also make dashboards of their own, which only they see.
 
-The feature is on by default. `KLEPSYDRA_DASHBOARDS=false` leaves it out entirely: no routes and no menu entry.
-Its tables still exist, so turning it back on loses nothing.
+Dashboards are a module (see [Modules](#modules)). When the module is off, its tables still exist, so turning it back
+on loses nothing.
+
+## Modules
+
+Run only the parts you need. `KLEPSYDRA_MODULES` in `docker-compose.yml` takes a comma list of modules, or `all` (the
+default). `-name` leaves one out.
+
+| Module | What it adds |
+|---|---|
+| `traces` | `/v1/traces`, the Traces page and trace view |
+| `sessions` | `/v1/sessions` and the Sessions page |
+| `logs` | `/v1/logs`, the Logs page and the Docker (GELF) listener |
+| `prompts` | `/v1/prompts` and the Prompts page |
+| `datasets` | `/v1/datasets` and the Datasets page |
+| `experiments` | runs, the LLM judge and the Experiments page; needs `datasets` |
+| `dashboards` | dashboards, saved cards and roles; needs `traces`, `sessions` or `logs` |
+| `transfer` | `/admin/export`, `/admin/import`, `/admin/transfer`, `/admin/pull` and the Move data page |
+| `ui` | the web UI at `/`; leave it out to run the API only and build your own front end |
+
+`POST /v1/ingest` and model prices are on whenever `traces`, `sessions` or `experiments` is. Sign-in, users, projects
+and API keys are always on. A module that is off has no API routes (they answer 404) and no menu entry. Links into it
+read as plain text.
+
+ClickHouse is contacted only if a module needs it, which is any of them except `prompts`, `datasets` and `ui`. So
+`KLEPSYDRA_MODULES=prompts,datasets,ui` runs on Postgres alone. Remove the `clickhouse` service and its `depends_on`
+from `docker-compose.yml` for that.
+
+```yaml
+KLEPSYDRA_MODULES: all,-ui              # the API only
+KLEPSYDRA_MODULES: traces,sessions,ui   # tracing only
+KLEPSYDRA_MODULES: logs,dashboards,ui   # a log viewer with dashboards
+```
+
+`GET /auth/config` lists the modules that are on, so a custom front end can adapt.
 
 ## API
 
