@@ -22,6 +22,7 @@ import logging
 import os
 import queue
 import re
+import sys
 import threading
 import time
 import urllib.error
@@ -35,11 +36,13 @@ from uuid import uuid4
 __all__ = [
     "init", "observe", "span", "session", "flush", "get_prompt", "create_prompt", "Prompt",
     "create_dataset", "add_dataset_items", "run_experiment", "exact_match", "contains", "llm_judge", "KlepsydraError",
+    "LogHandler",
 ]
 
 log = logging.getLogger("klepsydra")
 _cfg: dict = {"host": None, "key": None}
 _queue: queue.Queue = queue.Queue(maxsize=100_000)
+_log_queue: queue.Queue = queue.Queue(maxsize=100_000)
 _worker_started = False
 _lock = threading.Lock()
 
@@ -52,8 +55,12 @@ class KlepsydraError(RuntimeError):
     pass
 
 
-def init(host: str | None = None, api_key: str | None = None, langchain: bool = True) -> None:
-    """Configure the client. With langchain=True every LangChain/LangGraph run is traced, no callbacks needed."""
+def init(host: str | None = None, api_key: str | None = None, langchain: bool = True,
+         logs: bool | int = False, service: str | None = None) -> None:
+    """Configure the client. With langchain=True every LangChain/LangGraph run is traced, no callbacks needed.
+
+    logs=True (or a level such as logging.DEBUG) also sends the app's standard `logging` records, INFO and up by
+    default, tagged with `service` (default: $OTEL_SERVICE_NAME, else the script name)."""
     global _worker_started
     key = api_key or os.environ.get("KLEPSYDRA_API_KEY")
     if not key:
@@ -62,9 +69,16 @@ def init(host: str | None = None, api_key: str | None = None, langchain: bool = 
     _cfg["key"] = key
     with _lock:
         if not _worker_started:
-            threading.Thread(target=_worker, name="klepsydra-sender", daemon=True).start()
+            threading.Thread(target=_worker, args=(_queue, "/v1/ingest", "spans"), name="klepsydra-sender", daemon=True).start()
+            threading.Thread(target=_worker, args=(_log_queue, "/v1/logs", "logs"), name="klepsydra-log-sender", daemon=True).start()
             atexit.register(flush)
             _worker_started = True
+    if logs and not any(isinstance(h, LogHandler) for h in logging.getLogger().handlers):
+        root = logging.getLogger()
+        level = logging.INFO if logs is True else int(logs)
+        root.addHandler(LogHandler(service=service, level=level))
+        if root.level > level or root.level == logging.NOTSET:
+            root.setLevel(level)
     if langchain:
         try:
             from .langchain import instrument
@@ -98,32 +112,70 @@ def _request(method: str, path: str, body=None):
         raise KlepsydraError(f"{method} {path}: {e.code} {msg}") from None
 
 
-def _worker() -> None:
+def _worker(q: queue.Queue, path: str, field: str) -> None:
     while True:
-        batch = [_queue.get()]
+        batch = [q.get()]
         deadline = time.monotonic() + 0.5
         while len(batch) < 500:
             try:
-                batch.append(_queue.get(timeout=max(0.0, deadline - time.monotonic())))
+                batch.append(q.get(timeout=max(0.0, deadline - time.monotonic())))
             except queue.Empty:
                 break
         for attempt in (1, 2):
             try:
-                _request("POST", "/v1/ingest", {"spans": batch})
+                _request("POST", path, {field: batch})
                 break
             except Exception as e:  # tracing must never break the app: log and drop
                 if attempt == 2:
-                    log.warning("klepsydra: dropped %d spans: %s", len(batch), e)
+                    log.warning("klepsydra: dropped %d %s: %s", len(batch), field, e)
                 else:
                     time.sleep(1)
         for _ in batch:
-            _queue.task_done()
+            q.task_done()
 
 
 def flush() -> None:
-    """Block until every finished span has been sent."""
+    """Block until every finished span and log record has been sent."""
     if _worker_started:
         _queue.join()
+        _log_queue.join()
+
+
+class LogHandler(logging.Handler):
+    """A `logging` handler that sends records to Klepsydra in batches, in the background.
+
+    A record logged inside a traced span carries that trace, so it links to the trace in the UI. Never blocks the app:
+    when the queue is full the record is dropped."""
+
+    _skip = ("klepsydra", "urllib3", "urllib.request")
+
+    def __init__(self, service: str | None = None, level: int = logging.NOTSET):
+        super().__init__(level)
+        self.service = service or os.environ.get("OTEL_SERVICE_NAME") or os.path.splitext(os.path.basename(sys.argv[0] or "python"))[0]
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if record.name.startswith(self._skip):
+            return  # our own transport logs would loop
+        try:
+            _ensure()
+            message = record.getMessage()
+            if record.exc_info:
+                message += "\n" + logging.Formatter().formatException(record.exc_info)
+            attrs = {"logger": record.name, "file": record.pathname, "line": record.lineno, "function": record.funcName}
+            attrs.update({k: _clean(v) for k, v in record.__dict__.items() if k not in _RECORD_FIELDS})
+            entry = {"ts": record.created, "level": record.levelname, "service": self.service, "message": message, "attributes": attrs}
+            cur = _current.get()
+            if cur:
+                entry["trace_id"], entry["span_id"] = cur["trace_id"], cur["id"]
+            _log_queue.put_nowait(entry)
+        except queue.Full:
+            pass
+        except Exception:
+            self.handleError(record)
+
+
+# attributes every LogRecord has; anything else came from `extra=`
+_RECORD_FIELDS = set(vars(logging.LogRecord("", 0, "", 0, "", (), None))) | {"message", "asctime", "taskName"}
 
 
 def _default(o):

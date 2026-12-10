@@ -1,0 +1,2 @@
+# sqlx checksums migrations byte for byte: a CRLF checkout on Windows would stop the server from starting
+*.sql text eol=lf

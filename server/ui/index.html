@@ -326,6 +326,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="i-mark" viewBox="0 0 80 100"><path d="M23.6 27C30 29.5 34.5 25 40 24.2L40 47Z" fill="#a5d6ff" stroke="none"/><path d="M40 24.2C46 23.4 51.5 24 56.4 26.4L40 47Z" fill="#388bfd" stroke="none"/><path d="M24.4 73C27 75.6 32 76.3 40 76.6V94H8Z" fill="#388bfd" stroke="none"/><path d="M55.6 73C53 75.6 48 76.3 40 76.6V94H72Z" fill="#a5d6ff" stroke="none"/><path d="M8 6H72L40 47ZM40 53L72 94H8Z" stroke="#e6edf3" stroke-width="5"/></symbol>
   <symbol id="i-traces" viewBox="0 0 24 24"><path d="M4 6h9M8 12h11M6 18h7"/></symbol>
+  <symbol id="i-logs" viewBox="0 0 24 24"><path d="M4 5h2M9 5h11M4 10h2M9 10h8M4 15h2M9 15h11M4 20h2M9 20h6"/></symbol>
   <symbol id="i-sessions" viewBox="0 0 24 24"><path d="M4 5h12v8H9l-4 3v-3H4zM16 9h4v8h-1v3l-3-3h-5v-1"/></symbol>
   <symbol id="i-prompts" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h5"/></symbol>
   <symbol id="i-datasets" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></symbol>
@@ -346,6 +347,7 @@
     <nav aria-label="Main">
       <a href="#traces" data-tab="traces"><svg class="i"><use href="#i-traces"/></svg>Traces</a>
       <a href="#sessions" data-tab="sessions"><svg class="i"><use href="#i-sessions"/></svg>Sessions</a>
+      <a href="#logs" data-tab="logs"><svg class="i"><use href="#i-logs"/></svg>Logs</a>
       <a href="#prompts" data-tab="prompts"><svg class="i"><use href="#i-prompts"/></svg>Prompts</a>
       <a href="#datasets" data-tab="datasets"><svg class="i"><use href="#i-datasets"/></svg>Datasets</a>
       <a href="#experiments" data-tab="experiments"><svg class="i"><use href="#i-experiments"/></svg>Experiments</a>
@@ -774,6 +776,38 @@ const views = {
     $('#refresh').onclick = () => route();
   },
 
+  async logs(q) {
+    const n = Math.min(+q.n || 100, 1000);
+    const p = new URLSearchParams({ limit: n });
+    for (const k of ['q', 'level', 'service']) if (q[k]) p.set(k, q[k]);
+    if (q.trace_id) p.set('trace_id', q.trace_id);
+    if (q.since) p.set('hours', q.since);
+    const { logs, services } = await api('/v1/logs?' + p);
+    const link = (patch) => '#logs' + Object.entries({ ...q, ...patch }).filter(([k, v]) => v && k !== 'logs').map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('');
+    const LVL = { trace: 'muted', debug: 'muted', info: 'blue', warn: 'amber', error: 'red', fatal: 'red' };
+    const sel = (id, opts) => `<select id="${id}" aria-label="${id}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${(q[id] || '') === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+    const bar = `<div class="filters form-row">
+      <input class="f-search" id="q" type="search" placeholder="Search messages…" value="${esc(q.q || '')}" aria-label="Search messages">
+      ${sel('level', [['', 'Any level'], ['warn,error,fatal', 'Warnings and errors'], ['error,fatal', 'Errors'], ['info,warn,error,fatal', 'Info and up'], ['debug', 'Debug'], ['trace', 'Trace']])}
+      ${sel('service', [['', 'Any service'], ...services.filter(Boolean).map(s => [s, s])])}
+      ${sel('since', [['', 'Any time'], ['1', 'Last hour'], ['24', 'Last 24 hours'], ['168', 'Last 7 days']])}
+      ${q.trace_id ? `<a class="btn sm" href="${link({ trace_id: '' })}">Trace ${esc(q.trace_id.slice(0, 8))}… ✕</a>` : ''}</div>`;
+    const t = table({ rows: logs, empty: q.q || q.level || q.service || q.since ? '<h3>No logs match</h3>' : `<h3>No logs yet</h3><p>Send any app's logs to <code>POST /v1/logs</code> with the project's API key: OpenTelemetry (http/json), JSON, NDJSON or plain text lines. From Python: <code>klepsydra.init(logs=True)</code>.</p>`, cols: [
+      { h: 'Time', cls: 'num', v: l => `<span title="${esc(l.ts)}">${fmtWhen(l.ts)}</span>` },
+      { h: 'Level', v: l => `<span class="tag" style="--c: var(--${LVL[l.level] || 'soft'})">${esc(l.level)}</span>` },
+      { h: 'Service', cls: 'id', v: l => l.service ? `<a href="${link({ service: l.service })}">${esc(l.service)}</a>` : DASH },
+      { h: 'Message', cls: 'clip', v: l => `<span title="${esc(l.message)}">${esc(l.message.slice(0, 400))}</span>` },
+      { h: 'Attributes', cls: 'clip', v: l => l.attributes ? `<span title="${esc(JSON.stringify(l.attributes, null, 1))}">${preview(l.attributes)}</span>` : DASH },
+      { h: 'Trace', cls: 'id', v: l => l.trace_id ? `<a href="#trace=${esc(l.trace_id)}">${esc(l.trace_id.slice(0, 8))}</a>` : DASH },
+    ] });
+    const more = logs.length >= n && n < 1000 ? `<div class="more"><a class="btn sm" href="${link({ n: n + 100 })}">Show 100 more</a></div>` : '';
+    render(pageHead('Logs', { actions: `<button class="btn" id="refresh">${icon('refresh')}Refresh</button>` }) + `<section class="panel">${bar}${t}${more}</section>`);
+    $('#refresh').onclick = () => route();
+    for (const id of ['level', 'service', 'since']) $('#' + id).onchange = (e) => { location.hash = link({ [id]: e.target.value, n: '' }); };
+    let timer;
+    $('#q').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { refocus = 'q'; location.hash = link({ q: e.target.value, n: '' }); }, 300); };
+  },
+
   async trace(q) {
     const { spans } = await api('/v1/traces/' + q.trace);
     const seen = JSON.parse(localStorage.getItem('klepsydra_seen') || '[]');
@@ -1127,9 +1161,80 @@ const views = {
           { h: 'Projects', v: u => checks(u) },
           { h: '', v: u => `<div class="user-actions" data-user="${u.id}"><button class="btn sm" data-act="save">Save</button><button class="btn sm" data-act="password">Set password</button><button class="btn sm danger" data-act="delete">Delete</button></div>` },
         ] })}
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Move data</h2><span class="end muted" style="font-size:12px">Copy or move projects to a file, another Klepsydra or a log store</span></div>
+        <form class="panel-body form-row" id="xfer">
+          <div class="field"><span>Projects</span>${multiSelect({ name: 'tp', label: 'Projects', none: 'Pick projects', options: projects.map(p => ({ value: p.id, label: p.name })) })}</div>
+          <div class="field"><span>Data</span><div class="form-row" style="height:32px;align-items:center">
+            <label class="check"><input type="checkbox" name="traces" checked> Traces</label><label class="check"><input type="checkbox" name="logs" checked> Logs</label>
+            <label class="check"><input type="checkbox" name="config" checked> Prompts &amp; datasets</label></div></div>
+          <label class="field"><span>To</span><select name="dest">
+            <option value="file">A file (download)</option><option value="here">A project here</option><option value="remote">Another Klepsydra</option>
+            <option value="loki">Grafana Loki</option><option value="elasticsearch">Elasticsearch / Kibana</option><option value="otlp">OpenTelemetry (OTLP)</option></select></label>
+          <label class="field" data-for="here" hidden><span>Target project</span><select name="into">${projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+          <label class="field" data-for="remote loki elasticsearch otlp" hidden><span>URL</span><input name="url" placeholder="https://…"></label>
+          <label class="field" data-for="remote" hidden><span>Its admin token</span><input name="token" type="password" autocomplete="off"></label>
+          <label class="field" data-for="elasticsearch" hidden><span>Index prefix</span><input name="index" placeholder="klepsydra"></label>
+          <label class="field" data-for="loki elasticsearch otlp" hidden><span>Authorization header</span><input name="auth" type="password" placeholder="Optional: Basic …, Bearer …, ApiKey …" autocomplete="off"></label>
+          <label class="field" data-for="here remote loki elasticsearch otlp" hidden><span>Mode</span><select name="mode"><option value="copy">Copy</option><option value="move">Move (delete here after)</option></select></label>
+          <button class="btn primary" id="xferGo">Start</button>
+          <p class="muted" id="xferOut" style="flex-basis:100%;margin:0;font-size:12.5px" role="status"></p>
+        </form>
+        <form class="panel-body form-row" id="imp" style="border-top:1px solid var(--seam)">
+          <label class="field"><span>Import an export file</span><input name="file" type="file" accept=".ndjson,.jsonl,.json" required></label>
+          <label class="field"><span>Into</span><select name="into"><option value="">Its own projects (created if missing)</option>${projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+          <button class="btn">Import</button>
+        </form>
+        <form class="panel-body form-row" id="pull" style="border-top:1px solid var(--seam)">
+          <label class="field"><span>Pull logs from</span><select name="kind"><option value="loki">Grafana Loki</option><option value="elasticsearch">Elasticsearch</option></select></label>
+          <label class="field"><span>URL</span><input name="url" required placeholder="https://…"></label>
+          <label class="field"><span>Query or index</span><input name="query" required placeholder='{service_name="api"} or logs-*'></label>
+          <label class="field"><span>Last hours</span><input name="hours" type="number" min="1" value="24" style="width:90px"></label>
+          <label class="field"><span>Into</span><select name="into">${projects.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+          <label class="field"><span>Authorization header</span><input name="auth" type="password" placeholder="Optional" autocomplete="off"></label>
+          <button class="btn">Pull</button>
+        </form>
       </section>`);
     const ids = (root) => $$('input[name=p]:checked', root).map(c => c.value);
     const guard = (fn) => async (ev) => { ev.preventDefault(); try { await fn(ev); } catch (e) { toast(e.message, true); } };
+    const counts = (o) => Object.entries(o || {}).filter(([k]) => k !== 'project').map(([k, n]) => `${n} ${k}${n === 1 ? '' : 's'}`.replace('_', ' ')).join(', ') || 'nothing';
+    const xf = $('#xfer');
+    const showDest = () => $$('[data-for]', xf).forEach(el => { el.hidden = !el.dataset.for.split(' ').includes(xf.dest.value); });
+    xf.dest.onchange = showDest; showDest();
+    xf.onsubmit = guard(async () => {
+      const d = formData(xf), projects = $$('input[name=tp]:checked', xf).map(c => c.value);
+      if (!projects.length) throw new Error('Pick at least one project');
+      const sel = { projects, traces: xf.traces.checked, logs: xf.logs.checked, config: xf.config.checked };
+      if (d.dest === 'file') { location.href = '/admin/export?' + new URLSearchParams({ ...sel, projects: projects.join(',') }); return; }
+      if (d.dest !== 'here' && !d.url) throw new Error('Enter the destination URL');
+      const to = d.dest === 'here' ? { kind: 'klepsydra', into: d.into } : d.dest === 'remote' ? { kind: 'klepsydra', url: d.url, token: d.token }
+        : d.dest === 'elasticsearch' ? { kind: 'elasticsearch', url: d.url, index: d.index || undefined } : { kind: d.dest, url: d.url };
+      if (d.mode === 'move' && !confirm(`Move deletes the selected data of ${projects.length} project${projects.length > 1 ? 's' : ''} from this Klepsydra once the destination has all of it. Continue?`)) return;
+      const btn = $('#xferGo'); btn.disabled = true; $('#xferOut').innerHTML = '<span class="loading" style="padding:0">Working…</span>';
+      try {
+        const r = await api('/admin/transfer', 'POST', { ...sel, to, headers: d.auth ? { Authorization: d.auth } : {}, mode: d.mode });
+        const msg = `${r.moved ? 'Moved' : 'Copied'}: ${counts(r.report.imported || r.report.sent)}.`;
+        $('#xferOut').textContent = msg; toast(msg);
+      } catch (e) { $('#xferOut').textContent = ''; throw e; } finally { btn.disabled = false; }
+    });
+    $('#imp').onsubmit = guard(async (ev) => {
+      const f = ev.target, btn = $('button', f); btn.disabled = true;
+      try {
+        const r = await fetch('/admin/import' + (f.into.value ? '?into=' + f.into.value : ''), { method: 'POST', body: f.file.files[0], headers: { 'Content-Type': 'application/x-ndjson' } });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error || r.statusText);
+        toast('Imported ' + counts(data.imported)); await loadMe(); route();
+      } finally { btn.disabled = false; }
+    });
+    $('#pull').onsubmit = guard(async (ev) => {
+      const d = formData(ev.target), btn = $('button', ev.target); btn.disabled = true;
+      try {
+        const from = d.kind === 'loki' ? { kind: 'loki', url: d.url, query: d.query } : { kind: 'elasticsearch', url: d.url, index: d.query };
+        const r = await api('/admin/pull', 'POST', { from, into: d.into, hours: +d.hours || 24, headers: d.auth ? { Authorization: d.auth } : {} });
+        toast('Pulled ' + counts(r.imported));
+      } finally { btn.disabled = false; }
+    });
     $('#newProject').onsubmit = guard(async (ev) => {
       const r = await api('/admin/projects', 'POST', formData(ev.target));
       await loadMe(); flash = { name: r.name, key: r.api_key }; route();

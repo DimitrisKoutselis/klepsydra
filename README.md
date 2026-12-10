@@ -121,6 +121,53 @@ items finish. This needs a model on the server: set `LLM_BASE_URL` (any OpenAI-c
 Every item is traced, the judge's reasoning included, so each experiment row links to its full trace. Runs of one
 dataset sit side by side with their mean scores, cost and latency.
 
+### Logs from any app
+
+Klepsydra also keeps an app's ordinary logs, next to its traces. Send them to `POST /v1/logs` with the project's API key.
+The endpoint accepts:
+
+- OpenTelemetry logs as OTLP/HTTP **JSON** (`resourceLogs`). Protobuf gets `415`: set the exporter to `http/json`.
+- A JSON object, a JSON array, or `{"logs": [...]}`.
+- NDJSON, or plain text with one message per line.
+
+Field names are read loosely. `ts`, `timestamp` and `@timestamp` all work, as RFC 3339 or as an epoch in s, ms, µs or ns.
+The same goes for `level` / `levelname` / `severity`, `service` / `app`, and `message` / `msg` / `body`. Any other field
+becomes an attribute. A `trace_id` links the line to its trace.
+
+```python
+klepsydra.init(logs=True, service="checkout")   # also sends the logging module's INFO and up; logs=logging.DEBUG for more
+logging.getLogger(__name__).warning("card declined", extra={"order": 42})
+```
+
+A log written inside a traced span carries that span's trace id. The **Logs** page filters by text, level, service, time
+and trace.
+
+### Move data
+
+The **Move data** panel on the Admin page copies or moves projects (traces, logs, prompts and datasets) to:
+
+- a file;
+- another project here;
+- another Klepsydra, through its URL and its `KLEPSYDRA_ADMIN_TOKEN`;
+- Grafana Loki, Elasticsearch / Kibana, or any OpenTelemetry collector (Azure Monitor, Datadog and others sit behind one).
+
+*Move* deletes the copied data from the source after the copy succeeds. The project itself and its keys stay. The same
+panel imports an export file and pulls logs from Loki or Elasticsearch. API keys, users and members are never exported.
+
+The same operations as calls, with the admin token or an admin session:
+
+```sh
+curl -H "Authorization: Bearer $KLEPSYDRA_ADMIN_TOKEN" "$HOST/admin/export?projects=<id>,<id>" -o backup.ndjson
+curl -H "Authorization: Bearer $NEW_ADMIN_TOKEN" --data-binary @backup.ndjson "$NEW_HOST/admin/import"
+```
+
+| Method | Path | |
+|---|---|---|
+| GET | `/admin/export?projects=&traces=&logs=&config=` | NDJSON stream of the projects; each kind is on by default |
+| POST | `/admin/import?into=<project id>` | load an export; without `into`, projects keep their ids and are created when missing. Importing twice changes nothing |
+| POST | `/admin/transfer` | `{"projects": [...], "to": {"kind": "klepsydra\|loki\|elasticsearch\|otlp", "url", "into", "index"}, "headers": {...}, "mode": "copy\|move"}` |
+| POST | `/admin/pull` | `{"from": {"kind": "loki", "url", "query"} \| {"kind": "elasticsearch", "url", "index"}, "into", "hours", "headers"}` |
+
 ## API
 
 All `/v1` calls take `Authorization: Bearer <project api key>` and only ever see that project's data.
@@ -132,6 +179,8 @@ user's projects.
 | POST | `/v1/ingest` | `{"spans": [...]}`: batch upsert by span id |
 | GET | `/v1/traces?session_id=&limit=&offset=` | root spans with summed tokens, cost and `latency_s`. Filters: `q` (text in name, input, output, user, session), `status=ok\|error`, `since_h`, `min_latency`, `min_cost`. Sort: `sort=name\|session\|spans\|tokens\|cost\|latency\|start_time`, `dir=asc\|desc` (default newest first) |
 | GET | `/v1/traces/{trace_id}` | all spans of a trace |
+| POST | `/v1/logs` | app logs: OTLP JSON, JSON, NDJSON or text lines |
+| GET | `/v1/logs` | newest first. Filters: `q` (text in message), `level` (comma list), `service`, `trace_id`, `hours`. Paging: `limit`, `offset` |
 | GET | `/v1/sessions` | sessions with trace count, tokens, cost. Filters: `q` (session id), `since_h` (last activity), `min_cost`. Sort: `sort=session\|traces\|tokens\|cost\|duration\|first\|last`, `dir` (default latest activity first) |
 | GET, POST | `/v1/prompts` | list / create a version |
 | GET | `/v1/prompts/{name}?label=&version=` | one version (default: latest) |
@@ -176,6 +225,8 @@ On Windows with Podman, use `127.0.0.1`, not `localhost`: connections to `::1` c
 - The ClickHouse table is created at startup with `CREATE TABLE IF NOT EXISTS`; schema changes will need migrations.
 - API keys cannot be revoked yet (the server caches them in memory).
 - A password an admin sets (for a new user or as a reset) is temporary: at the next sign-in the user must choose a new one before anything else works. Apart from that, users change their password only through "Create one or reset it", which needs SMTP.
+- Transfers run inside the request. A very large one is limited by the proxy's timeout, so for those use export, then import.
+- `/v1/logs` takes OTLP as JSON only, not protobuf.
 - `run_experiment` takes a sync task; wrap async graphs with `asyncio.run`.
 
 ## Licence
