@@ -259,7 +259,7 @@ async fn signed_in(st: &AppState, user: Uuid) -> Result<Response, ApiError> {
 }
 
 pub async fn config(State(st): State<AppState>) -> R {
-    Ok(Json(json!({ "method": st.auth.method, "signup": st.auth.signup() })))
+    Ok(Json(json!({ "method": st.auth.method, "signup": st.auth.signup(), "modules": crate::modules::M.list() })))
 }
 
 pub async fn me(user: User, State(st): State<AppState>) -> R {
@@ -273,7 +273,7 @@ pub async fn me(user: User, State(st): State<AppState>) -> R {
            from users u where u.id = $1"#,
     )
     .bind(user.id).fetch_one(&st.db).await?;
-    v["dashboards"] = json!(*crate::dashboards::ON);
+    v["modules"] = json!(crate::modules::M.list());
     Ok(Json(v))
 }
 

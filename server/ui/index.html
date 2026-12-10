@@ -290,6 +290,9 @@
   .toast.err { border-color: rgba(255, 123, 114, .55); }
   @keyframes rise { from { transform: translateY(8px); opacity: 0; } }
 
+  /* links into a module that is off on this server read as plain text */
+  body.no-traces a[href^="#trace"], body.no-sessions a[href^="#sessions"], body.no-logs a[href^="#logs"], body.no-prompts a[href^="#prompts"],
+  body.no-datasets a[href^="#datasets"], body.no-experiments a[href^="#experiments"] { pointer-events: none; color: inherit; text-decoration: none; }
   /* ---------- dashboards ---------- */
   .dash-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: -6px 0 16px; }
   .dash-tabs a { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--seam); color: var(--soft); font-size: 13px; }
@@ -451,6 +454,9 @@ const preview = (v) => esc(typeof v === 'string' ? v : v == null ? '' : JSON.str
 const kindTag = (k) => `<span class="tag k-${esc(k || 'span')}">${esc(k || 'span')}</span>`;
 
 let me = null;      // the signed-in user, from /auth/me
+const has = (mod) => !!me?.modules?.includes(mod); // modules switched on in KLEPSYDRA_MODULES
+// the page each view belongs to; null: always there
+const VIEW_MODULE = { traces: 'traces', trace: 'traces', sessions: 'sessions', logs: 'logs', prompts: 'prompts', datasets: 'datasets', experiments: 'experiments', dash: 'dashboards', transfer: 'transfer', admin: null };
 let flash = null;   // a new API key, shown once and never put in the URL
 let rawJSON = false;
 
@@ -807,7 +813,8 @@ const SPAN_MEASURES = [['tokens', 'Tokens'], ['input_tokens', 'Input tokens'], [
   ['errors', 'Errors'], ['error_rate', 'Error rate'], ['users', 'Users'], ['sessions', 'Sessions']];
 const SPAN_DIMS = [['model', 'Model'], ['name', 'Name'], ['kind', 'Kind'], ['status', 'Status'], ['user', 'User'], ['session', 'Session']];
 const DQ = {
-  sources: [['traces', 'Traces'], ['spans', 'Spans (every step)'], ['logs', 'Logs']],
+  allSources: [['traces', 'Traces', 'spans'], ['spans', 'Spans (every step)', 'spans'], ['logs', 'Logs', 'logs']],
+  get sources() { return this.allSources.filter(([, , m]) => m === 'logs' ? has('logs') : ['traces', 'sessions', 'experiments'].some(has)); },
   measures: {
     traces: [['count', 'Traces'], ...SPAN_MEASURES],
     spans: [['count', 'Spans'], ['traces', 'Traces'], ...SPAN_MEASURES],
@@ -830,7 +837,13 @@ function fmtVal(m, v) {
   if (m === 'error_rate') return (v * 100).toFixed(v > 0 && v < 0.01 ? 2 : 1) + '%';
   return Math.abs(v) < 1000 ? String(Math.round(v * 100) / 100) : compact.format(v);
 }
-const starterLayout = () => ({ cards: [{ id: uid(), title: 'Overview', w: 12, diagrams: [
+const starterLayout = () => !['traces', 'sessions', 'experiments'].some(has) ? { cards: [{ id: uid(), title: 'Logs', w: 12, diagrams: [
+  { id: uid(), title: 'Log lines', type: 'number', w: 4, h: 'S', q: { source: 'logs', measure: 'count', hours: 24 } },
+  { id: uid(), title: 'Errors', type: 'number', w: 4, h: 'S', q: { source: 'logs', measure: 'errors', hours: 24 } },
+  { id: uid(), title: 'Error rate', type: 'number', w: 4, h: 'S', q: { source: 'logs', measure: 'error_rate', hours: 24 } },
+  { id: uid(), title: 'Logs over time', type: 'bar', w: 8, h: 'M', q: { source: 'logs', measure: 'count', by: 'time', split: 'level', hours: 24 } },
+  { id: uid(), title: 'Busiest services', type: 'hbar', w: 4, h: 'M', q: { source: 'logs', measure: 'count', by: 'service', hours: 24 } },
+] }] } : ({ cards: [{ id: uid(), title: 'Overview', w: 12, diagrams: [
   { id: uid(), title: 'Traces', type: 'number', w: 3, h: 'S', q: { source: 'traces', measure: 'count', hours: 24 } },
   { id: uid(), title: 'Cost', type: 'number', w: 3, h: 'S', q: { source: 'spans', measure: 'cost', hours: 24 } },
   { id: uid(), title: 'Latency, p95', type: 'number', w: 3, h: 'S', q: { source: 'traces', measure: 'latency_p95', hours: 24 } },
@@ -1251,7 +1264,7 @@ const opts = (list, v) => list.map(([k, t]) => `<option value="${esc(k)}" ${Stri
 
 function diagramDialog(ci, di) {
   const card = dash.cur.layout.cards[ci];
-  const d = di >= 0 ? JSON.parse(JSON.stringify(card.diagrams[di])) : { id: uid(), title: '', type: 'line', w: 6, h: 'M', q: { source: 'traces', measure: 'count', by: 'time', hours: 24, filters: [] } };
+  const d = di >= 0 ? JSON.parse(JSON.stringify(card.diagrams[di])) : { id: uid(), title: '', type: 'line', w: 6, h: 'M', q: { source: DQ.sources[0]?.[0] || 'logs', measure: 'count', by: 'time', hours: 24, filters: [] } };
   d.q.filters ||= [];
   const dlg = dialog(`<form><div class="panel-head"><h2>${di >= 0 ? 'Edit diagram' : 'New diagram'}</h2></div>
     <div class="body"><div class="fields">
@@ -1509,7 +1522,7 @@ const views = {
     const filtered = ['q', 'since', 'mincost'].some(k => q[k]);
     render(pageHead('Sessions', { sub: 'Traces grouped by session id or LangGraph thread_id.' }) + `<section class="panel">${
       filterBar('sessions', q, { fields: ['q', 'since', 'mincost'], placeholder: 'Search session id…', cols, hidden })}${table({
-      rows, cols, hide: hidden, href: r => 'traces&session=' + encodeURIComponent(r.session_id),
+      rows, cols, hide: hidden, href: has('traces') ? r => 'traces&session=' + encodeURIComponent(r.session_id) : null,
       sort: { by: q.sort || 'last', dir: q.dir === 'asc' ? 'asc' : 'desc', link: (sort, dir) => listLink('sessions', q, { sort, dir }) },
       empty: filtered ? noMatch('sessions', q, 'sessions') : '<h3>No sessions yet</h3><p>Pass a LangGraph <span class="mono">thread_id</span>, or wrap calls in <span class="mono">klepsydra.session("…")</span>, to group traces here.</p>',
     })}</section>`);
@@ -1559,10 +1572,12 @@ const views = {
     if (q.run) { location.replace('#experiments&run=' + q.run); return; } // old links
     if (q.dataset) {
       const name = encodeURIComponent(q.dataset);
-      const [ds, runs, llm, prompts] = await Promise.all([api('/v1/datasets/' + name), api('/v1/datasets/' + name + '/runs'), api('/v1/llm'), api('/v1/prompts')]);
+      const exp = has('experiments');
+      const [ds, runs, llm, prompts] = await Promise.all([api('/v1/datasets/' + name), exp ? api('/v1/datasets/' + name + '/runs') : [], exp ? api('/v1/llm') : {}, exp && has('prompts') ? api('/v1/prompts') : []]);
       const keys = [...new Set(runs.flatMap(r => Object.keys(r.avg_scores)))];
       const runPanel = !llm.configured
         ? `<div class="panel-body"><p class="muted" style="margin:0">To run experiments from here, give the server a model: set <span class="mono">LLM_BASE_URL</span> (any OpenAI-compatible API) or <span class="mono">AZURE_OPENAI_ENDPOINT</span> in docker-compose. From code, <span class="mono">klepsydra.run_experiment("${esc(ds.name)}", task, [klepsydra.exact_match])</span> works without one.</p></div>`
+        : !has('prompts') ? `<div class="panel-body"><p class="muted" style="margin:0">Experiments from here run a prompt version, and the prompts module is off. Run them from code with <span class="mono">klepsydra.run_experiment</span>.</p></div>`
         : !prompts.length ? `<div class="panel-body"><p class="muted" style="margin:0">Create a prompt first: the experiment runs a prompt version over every item.</p></div>`
         : `<form class="panel-body" id="runExp" style="display:grid;gap:14px">
             <div class="exp-grid">
@@ -1581,7 +1596,7 @@ const views = {
             <div><button class="btn primary">Run on ${ds.items.length} item${ds.items.length === 1 ? '' : 's'}</button></div>
           </form>`;
       render(pageHead(esc(ds.name), { crumbs: [['Datasets', '#datasets']], sub: esc(ds.description || `${ds.items.length} items`) }) + `
-        <section class="panel"><div class="panel-head"><h2>Run an experiment</h2></div>${runPanel}</section>
+        ${exp ? `<section class="panel"><div class="panel-head"><h2>Run an experiment</h2></div>${runPanel}</section>
         <section class="panel"><div class="panel-head"><h2>Experiment runs</h2><span class="end muted" style="font-size:12px">Mean score per evaluator</span></div>${table({
           rows: runs, href: r => 'experiments&run=' + r.id,
           empty: `<h3>No runs yet</h3><p>Run one above, or from code with <span class="mono">klepsydra.run_experiment("${esc(ds.name)}", task, evaluators)</span>.</p>`,
@@ -1593,7 +1608,7 @@ const views = {
             { h: 'Avg latency', cls: 'num', v: r => r.avg_latency_s == null ? DASH : fmtMs(r.avg_latency_s * 1000) },
             { h: 'Created', cls: 'num', v: r => fmtWhen(r.created_at) },
           ],
-        })}</section>
+        })}</section>` : ''}
         <section class="panel"><div class="panel-head"><h2>Items</h2><span class="muted" style="font-size:12px">${ds.items.length}</span>
           <form class="end form-row" id="addItems"><input type="file" name="file" accept=".csv,.json,.jsonl" required aria-label="CSV, JSON or JSONL file"><button class="btn sm">${icon('plus')}Add from file</button></form></div>${table({
           rows: ds.items, empty: '<h3>No items</h3><p>Add a CSV, JSON or JSONL file above.</p>',
@@ -1805,7 +1820,7 @@ const views = {
   },
 
   async admin() {
-    const [projects, users, dashInfo] = await Promise.all([api('/admin/projects'), api('/admin/users'), me.dashboards ? api('/v1/dashboards') : null]);
+    const [projects, users, dashInfo] = await Promise.all([api('/admin/projects'), api('/admin/users'), has('dashboards') ? api('/v1/dashboards') : null]);
     const droles = dashInfo ? dashInfo.roles.filter(r => r !== 'admin' && r !== 'member') : [];
     const drole = (u) => `<select name="drole" aria-label="Dashboard role"><option value="">${u.is_admin ? 'admin' : 'member'} (by permission)</option>${droles.map(r => `<option value="${esc(r)}" ${u.role === r ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>`;
     const checks = (u) => multiSelect({ name: 'p', label: 'Projects', none: 'No projects', search: true, options: projects.map(p => ({ value: p.id, label: p.name })), selected: u ? u.projects : [] });
@@ -1983,7 +1998,8 @@ async function loadMe() {
   $('#role').textContent = me.is_admin ? 'Admin' : 'Member';
   $('#avatar').textContent = (me.name || me.email).replace(/[^a-z0-9]/gi, ' ').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
   $$('nav [data-tab=admin], nav [data-tab=transfer]').forEach(a => { a.hidden = !me.is_admin; });
-  $('nav [data-tab=dash]').hidden = !me.dashboards;
+  for (const [tab, mod] of Object.entries(VIEW_MODULE)) if (mod) $(`nav [data-tab=${tab}]`) && ($(`nav [data-tab=${tab}]`).hidden = !has(mod) || (tab === 'transfer' && !me.is_admin));
+  for (const mod of ['traces', 'sessions', 'logs', 'prompts', 'datasets', 'experiments']) document.body.classList.toggle('no-' + mod, !has(mod));
 }
 
 async function route() {
@@ -1993,7 +2009,12 @@ async function route() {
   $('#signin').hidden = !!me;
   if (!me) return signinView().catch(e => { $('#signin').innerHTML = `<p class="form-msg err" style="padding:24px">${esc(e.message)}</p>`; });
   const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
-  const view = Object.keys(q).find(k => views[k]) || 'traces';
+  const first = ['traces', 'sessions', 'logs', 'dash', 'prompts', 'datasets', 'experiments'].find(v => has(VIEW_MODULE[v])) || (me.is_admin ? 'admin' : null);
+  const view = Object.keys(q).find(k => views[k]) || first;
+  if (!view || (VIEW_MODULE[view] && !has(VIEW_MODULE[view]))) {
+    $$('nav [data-tab]').forEach(a => a.toggleAttribute('aria-current', false));
+    return render(`<div class="empty"><h3>${view ? 'This part of Klepsydra is off on this server' : 'Nothing to show here'}</h3><p>${view ? `The <b>${esc(VIEW_MODULE[view])}</b> module is not in <span class="mono">KLEPSYDRA_MODULES</span>.` : 'No module with a page is on for you.'}</p></div>`);
+  }
   const tab = view === 'trace' ? 'traces' : view;
   $$('nav [data-tab]').forEach(a => a.toggleAttribute('aria-current', false));
   $(`nav [data-tab=${tab}]`)?.setAttribute('aria-current', 'page');
@@ -2006,7 +2027,7 @@ async function route() {
     render(`<div class="callout err"><p><b>Could not load this page.</b></p><p style="margin:0">${esc(e.message)}</p></div>`);
   }
 }
-$('#project').onchange = () => { localStorage.setItem('klepsydra_project', $('#project').value); if (!location.hash.startsWith('#dash')) location.hash = 'traces'; route(); };
+$('#project').onchange = () => { localStorage.setItem('klepsydra_project', $('#project').value); if (!location.hash.startsWith('#dash')) location.hash = ''; route(); };
 $('#logout').onclick = async () => { await api('/auth/logout', 'POST', {}); me = null; history.replaceState(null, '', location.pathname); route(); };
 window.onhashchange = route;
 route();

@@ -51,7 +51,8 @@ ORDER BY (project_id, toDate(start_time), trace_id, id)
 "#;
 
 impl Ch {
-    pub async fn connect(http: reqwest::Client) -> Self {
+    /// With `needed` false (no module stores traces or logs) ClickHouse is never contacted.
+    pub async fn connect(http: reqwest::Client, needed: bool) -> Self {
         let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.into());
         let ch = Ch {
             http,
@@ -61,6 +62,10 @@ impl Ch {
             password: env("CLICKHOUSE_PASSWORD", ""),
         };
         assert!(ch.db.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'), "CLICKHOUSE_DB must be a plain identifier");
+        if !needed {
+            eprintln!("clickhouse: not used by the modules that are on");
+            return ch;
+        }
         for attempt in 1.. {
             match ch.send(format!("CREATE DATABASE IF NOT EXISTS {}", ch.db), None, &[], false).await {
                 Ok(_) => break,
