@@ -1,15 +1,25 @@
 # Klepsydra
 
+[![PyPI](https://img.shields.io/pypi/v/klepsydra)](https://pypi.org/project/klepsydra/)
+[![Docker Hub](https://img.shields.io/docker/v/dimitriskoytselis/klepsydra?label=docker&sort=semver)](https://hub.docker.com/r/dimitriskoytselis/klepsydra)
+
 Self-hosted, multi-tenant LLM observability: traces, sessions, token cost, prompt registry, datasets and experiments.
 One Rust binary (~80 MB image, ~90 MB RAM). Traces go to ClickHouse; tenants, users, prompts and datasets to Postgres.
 
 ## Run it
 
+The server is published on Docker Hub as [`dimitriskoytselis/klepsydra`](https://hub.docker.com/r/dimitriskoytselis/klepsydra)
+(tags `latest`, `X.Y`, `X.Y.Z`; amd64 and arm64). It needs Postgres and ClickHouse, which the compose file starts. No clone needed:
+
 ```sh
-cp .env.example .env          # set the passwords and KLEPSYDRA_ADMIN_EMAIL / KLEPSYDRA_ADMIN_PASSWORD
-docker compose up -d          # pulls dimitriskoytselis/klepsydra; add --build to build this checkout instead
-                              # UI and API on http://localhost:3000
+curl -LO https://raw.githubusercontent.com/DimitrisKoutselis/klepsydra/main/docker-compose.yml
+curl -L -o .env https://raw.githubusercontent.com/DimitrisKoutselis/klepsydra/main/.env.example
+# edit .env: set the passwords and KLEPSYDRA_ADMIN_EMAIL / KLEPSYDRA_ADMIN_PASSWORD
+docker compose up -d          # UI and API on http://localhost:3000
 ```
+
+Pin a version with `KLEPSYDRA_IMAGE=dimitriskoytselis/klepsydra:0.1.1` in `.env`. From a clone of this repository,
+`docker compose up -d --build` builds the checkout instead of pulling.
 
 Sign in as the admin, open **Admin**, create a project (one tenant) and copy its API key: it is shown once and
 only its hash is stored. Add users there and tick the projects each may see; admins see every project.
@@ -48,7 +58,7 @@ curl -X POST localhost:3000/admin/projects -H "Authorization: Bearer $KLEPSYDRA_
 ## Use it from LangChain / LangGraph
 
 ```sh
-pip install "klepsydra[langchain]"   # or: pip install ./sdk/python
+pip install "klepsydra[langchain]"   # from PyPI; leave out [langchain] for the dependency-free core
 export KLEPSYDRA_HOST=http://localhost:3000 KLEPSYDRA_API_KEY=ak_...
 ```
 
@@ -309,6 +319,18 @@ The e2e test also checks experiments run by the server when the server has a mod
 `tests/mock_llm.py`, a fake OpenAI-compatible endpoint that answers predictably.
 
 On Windows with Podman, use `127.0.0.1`, not `localhost`: connections to `::1` can hang.
+
+## Release
+
+Bump the version in `sdk/python/pyproject.toml` and `server/Cargo.toml`, merge to `main`, then tag it:
+
+```sh
+git tag v0.1.2 && git push origin v0.1.2
+```
+
+The tag publishes the SDK to [PyPI](https://pypi.org/project/klepsydra/) and the image to
+[Docker Hub](https://hub.docker.com/r/dimitriskoytselis/klepsydra). The PyPI job fails if the tag and the pyproject
+version differ. PyPI never accepts the same version twice.
 
 ## Known limits
 
