@@ -47,7 +47,7 @@ pub(crate) struct LogRow {
 }
 
 /// OTLP protobuf on /v1/logs, on unless KLEPSYDRA_OTLP_PROTOBUF is false, 0, off or no.
-static PROTOBUF: LazyLock<bool> = LazyLock::new(|| {
+pub(crate) static PROTOBUF: LazyLock<bool> = LazyLock::new(|| {
     !matches!(std::env::var("KLEPSYDRA_OTLP_PROTOBUF").unwrap_or_default().to_ascii_lowercase().as_str(), "false" | "0" | "off" | "no")
 });
 
@@ -189,7 +189,7 @@ fn otlp(v: &Value) -> Vec<LogRow> {
 }
 
 /// OTLP AnyValue to plain JSON.
-fn any(v: &Value) -> Value {
+pub(crate) fn any(v: &Value) -> Value {
     if let Some(s) = v.get("stringValue") { return s.clone(); }
     if let Some(i) = v.get("intValue") { return i.as_str().and_then(|s| s.parse::<i64>().ok()).map(Value::from).unwrap_or(i.clone()); }
     if let Some(d) = v.get("doubleValue") { return d.clone(); }
@@ -200,7 +200,7 @@ fn any(v: &Value) -> Value {
     Value::Null
 }
 
-fn kv(list: &Value) -> Map<String, Value> {
+pub(crate) fn kv(list: &Value) -> Map<String, Value> {
     list.as_array().into_iter().flatten()
         .filter_map(|e| Some((e["key"].as_str()?.to_string(), any(&e["value"]))))
         .collect()
@@ -241,7 +241,7 @@ pub(crate) fn norm_level(s: &str) -> String {
 }
 
 /// OTLP hex trace ids become UUID text, so a log links to the Klepsydra trace it belongs to.
-fn norm_trace(s: &str) -> String {
+pub(crate) fn norm_trace(s: &str) -> String {
     match Uuid::try_parse(s) {
         Ok(u) => u.to_string(),
         Err(_) => s.to_string(),
@@ -285,6 +285,9 @@ pub async fn list(Project(p): Project, State(st): State<AppState>, Query(q): Que
         let esc = text.to_lowercase().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
         params.push(("like", format!("%{esc}%")));
     }
+    // the match count, for the UI's "Page X of Y"; same filters, before paging
+    let count = sql.replacen("SELECT ts, id, level, service, message, attributes, trace_id, span_id", "SELECT count() AS n", 1);
+    let total = st.ch.rows(&count, &params).await?.first().map(|r| r["n"].clone()).unwrap_or(Value::Null);
     sql += " ORDER BY ts DESC LIMIT {limit:UInt32} OFFSET {offset:UInt32}";
     params.push(("limit", q.limit.unwrap_or(100).clamp(1, 1000).to_string()));
     params.push(("offset", q.offset.unwrap_or(0).to_string()));
@@ -299,12 +302,12 @@ pub async fn list(Project(p): Project, State(st): State<AppState>, Query(q): Que
         "SELECT service, count() AS n FROM logs FINAL WHERE project_id = {p:UUID} AND ts > now64(6) - INTERVAL 7 DAY GROUP BY service ORDER BY n DESC LIMIT 100",
         &[("p", p.to_string())],
     ).await?;
-    Ok(Json(json!({ "logs": logs, "services": services.iter().map(|r| r["service"].clone()).collect::<Vec<_>>() })))
+    Ok(Json(json!({ "logs": logs, "total": total, "services": services.iter().map(|r| r["service"].clone()).collect::<Vec<_>>() })))
 }
 
 /// OTLP protobuf logs (ExportLogsServiceRequest), only the fields Klepsydra keeps; turned into the OTLP JSON shape
 /// so one mapping serves both encodings.
-mod pb {
+pub(crate) mod pb {
     use super::*;
     use prost::Message;
 
@@ -365,11 +368,11 @@ mod pb {
         })).collect::<Vec<_>>() }))
     }
 
-    fn kvs(list: &[KeyValue]) -> Value {
+    pub(crate) fn kvs(list: &[KeyValue]) -> Value {
         Value::Array(list.iter().map(|k| json!({ "key": k.key, "value": k.value.as_ref().map_or(Value::Null, any) })).collect())
     }
 
-    fn any(v: &AnyValue) -> Value {
+    pub(crate) fn any(v: &AnyValue) -> Value {
         match &v.value {
             Some(V::Str(s)) => json!({ "stringValue": s }),
             Some(V::Bool(b)) => json!({ "boolValue": b }),

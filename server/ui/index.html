@@ -157,6 +157,8 @@
   .more { display: flex; justify-content: center; padding: 12px; border-top: 1px solid var(--seam); }
   .pager { align-items: center; gap: 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
   .pager [aria-disabled=true] { opacity: .45; pointer-events: none; }
+  .pager-jump { display: flex; align-items: center; gap: 6px; }
+  .pager-jump input { width: 4.5em; margin-left: 4px; text-align: center; }
 
   /* ---------- empty / loading / callouts ---------- */
   .empty { padding: 36px 24px; text-align: center; color: var(--muted); }
@@ -177,6 +179,22 @@
   /* ---------- code & json ---------- */
   pre.code { margin: 0; padding: 12px 14px; background: var(--ground); border: 1px solid var(--seam); border-radius: 6px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; color: var(--soft); max-height: 62vh; overflow: auto; }
   .j-key { color: var(--blue); } .j-str { color: #a5d6ff; } .j-num { color: var(--purple); } .j-lit { color: var(--amber); }
+  /* JSON tree: objects and arrays fold; open by default */
+  .jtree { font: 12.5px/1.65 var(--mono); background: var(--ground); border: 1px solid var(--seam); border-radius: 6px; padding: 0 12px 8px; max-height: 60vh; overflow: auto; }
+  .msg .jtree { border: 0; border-radius: 0; max-height: 46vh; }
+  .jt-bar { position: sticky; top: 0; display: flex; justify-content: flex-end; gap: 4px; padding: 6px 0 2px; background: var(--ground); }
+  .jt-node > summary { cursor: pointer; list-style: none; border-radius: 3px; }
+  .jt-node > summary::-webkit-details-marker { display: none; }
+  .jt-node > summary::before { content: "▸"; display: inline-block; width: 14px; color: var(--muted); transition: transform .15s var(--ease); }
+  .jt-node[open] > summary::before { transform: rotate(90deg); }
+  .jt-node > summary:hover { background: var(--elev); }
+  .jt-kids { margin-left: 5px; padding-left: 12px; border-left: 1px solid var(--seam); }
+  .jt-leaf { padding-left: 14px; white-space: pre-wrap; word-break: break-word; }
+  .jt-meta, .j-idx { color: var(--muted); }
+  .jt-prev { color: var(--muted); margin-left: 6px; }
+  .jt-cut { color: var(--amber); margin-top: 4px; }
+  .jt-node[open] > summary .jt-prev { display: none; }
+  @media (prefers-reduced-motion: reduce) { .jt-node > summary::before { transition: none; } }
   pre.code .c { color: var(--muted); }
 
   /* ---------- trace detail ---------- */
@@ -358,6 +376,14 @@
   .dlg .foot { display: flex; gap: 8px; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--seam); }
   .dlg .preview { border: 1px solid var(--seam); border-radius: 6px; padding: 10px 12px; min-width: 0; }
   .tpl { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--seam); }
+  .dlg.narrow { width: min(620px, 94vw); }
+  .dlg .stack { display: grid; gap: 12px; padding: 14px; }
+  .keys { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .keys li { display: flex; align-items: center; gap: 10px; font: 12.5px var(--mono); }
+  .keys li .muted { margin-left: auto; font-family: inherit; }
+  pre.diff span { display: block; }
+  pre.diff .d-add { background: rgba(86, 211, 100, .14); }
+  pre.diff .d-del { background: rgba(255, 123, 114, .14); text-decoration: line-through; text-decoration-color: rgba(255, 123, 114, .5); }
   .tpl .muted { font-size: 12px; }
   @media (max-width: 1100px) { .dcard { grid-column: span 12; } .diag[data-w="3"], .diag[data-w="4"] { grid-column: span 6; } }
   @media (max-width: 760px) { .diag { grid-column: span 12; } .dlg .body { grid-template-columns: minmax(0, 1fr); } }
@@ -487,8 +513,8 @@ async function copy(text) {
 }
 
 class AuthError extends Error {}
-async function api(path, method = 'GET', body) {
-  const headers = { 'X-Klepsydra-Project': localStorage.getItem('klepsydra_project') || '' };
+async function api(path, method = 'GET', body, project) {
+  const headers = { 'X-Klepsydra-Project': project || localStorage.getItem('klepsydra_project') || '' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const r = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
@@ -530,13 +556,25 @@ const listLink = (view, q, patch = {}) => {
 const PAGE = 20;
 const pageOf = (q) => Math.max(1, parseInt(q.page, 10) || 1);
 const pageApi = (q) => ({ limit: PAGE + 1, offset: (pageOf(q) - 1) * PAGE });
+// `total` comes from the caller, else from the `total` the server puts on every row (absent on an empty page).
 function pager(q, rows, link, total = null) {
-  const page = pageOf(q), next = total == null ? rows.length > PAGE : page * PAGE < total;
+  total ??= rows[0]?.total ?? null;
+  if (total != null) total = Number(total);
+  const page = pageOf(q), last = total == null ? null : Math.max(1, Math.ceil(total / PAGE));
+  const next = last == null ? rows.length > PAGE : page < last;
   if (page === 1 && !next) return '';
-  const btn = (n, label, on) => on ? `<a class="btn sm" href="${link}&page=${n}">${label}</a>` : `<span class="btn sm" aria-disabled="true">${label}</span>`;
-  const of = total == null ? '' : ` of ${Math.max(1, Math.ceil(total / PAGE))}`;
-  return `<nav class="more pager" aria-label="Pages">${btn(page - 1, '‹ Previous', page > 1)}<span class="muted">Page ${page}${of}</span>${btn(page + 1, 'Next ›', next)}</nav>`;
+  const btn = (n, label, on, title) => on ? `<a class="btn sm" href="${link}&page=${n}" title="${title}">${label}</a>` : `<span class="btn sm" aria-disabled="true">${label}</span>`;
+  const jump = `<form class="pager-jump" data-link="${esc(link)}"><label class="muted">Page <input type="number" name="page" min="1"${last ? ` max="${last}"` : ''} value="${page}" aria-label="Page number"></label>${last ? `<span class="muted">of ${last}</span>` : ''}</form>`;
+  return `<nav class="more pager" aria-label="Pages">${btn(1, '« First', page > 1, 'First page')}${btn(page - 1, '‹ Previous', page > 1, 'Previous page')}${jump}${btn(page + 1, 'Next ›', next, 'Next page')}${btn(last, 'Last »', last != null && page < last, 'Last page')}</nav>`;
 }
+// Enter in the pager's page box jumps there, clamped to the known page range.
+document.addEventListener('submit', (e) => {
+  const f = e.target.closest('.pager-jump');
+  if (!f) return;
+  e.preventDefault();
+  const i = f.elements.page, n = Math.min(Math.max(1, parseInt(i.value, 10) || 1), parseInt(i.max, 10) || Infinity);
+  location.hash = f.dataset.link + '&page=' + n;
+});
 function listApi(q) {
   const p = {};
   if (q.q) p.q = q.q;
@@ -630,6 +668,8 @@ document.addEventListener('click', (e) => {
   if (tr && !e.target.closest('a, button, input, label, select, details')) location.hash = tr.dataset.href;
   const c = e.target.closest('[data-copy]');
   if (c) copy(c.dataset.copy);
+  const jt = e.target.closest('[data-jt]');
+  if (jt) $$('details.jt-node', jt.closest('.jtree')).forEach(d => { d.open = jt.dataset.jt === 'open'; });
 });
 
 function pageHead(title, { crumbs = [], sub = '', actions = '' } = {}) {
@@ -645,11 +685,64 @@ function jsonHTML(v) {
 }
 const codeBlock = (v) => `<pre class="code">${jsonHTML(v)}</pre>`;
 
+/* JSON as a foldable key/value tree. A string that holds a JSON object or array (tool outputs, tool-call args)
+   unfolds too. Every node starts open, except very wide ones, which would flood the page. */
+const CUT = new WeakSet(); // values rebuilt from JSON text that stops partway
+function tryJSON(v) {
+  if (typeof v !== 'string' || !/^\s*[[{]/.test(v)) return undefined;
+  try { const p = JSON.parse(v); return p && typeof p === 'object' ? p : undefined; } catch { }
+  const p = repairJSON(v);
+  if (p && typeof p === 'object') { CUT.add(p); return p; }
+}
+/* JSON text cut off partway (apps often trim long tool outputs): close the open string and brackets, or else drop
+   back to an earlier comma, so the tree shows everything up to the cut. Undefined when it is not JSON after all. */
+function repairJSON(s) {
+  const stack = [], commas = [];
+  let str = false, esc = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (str) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') str = false; continue; }
+    if (c === '"') str = true;
+    else if (c === '{' || c === '[') stack.push(c === '{' ? '}' : ']');
+    else if (c === '}' || c === ']') stack.pop();
+    else if (c === ',') commas.push([i, stack.slice()]);
+  }
+  if (!stack.length) return undefined; // balanced yet invalid: not cut JSON, just not JSON
+  const close = (st) => st.slice().reverse().join('');
+  const tries = [s + (esc ? '\\' : '') + (str ? '"' : '') + close(stack), ...commas.slice(-8).reverse().map(([i, st]) => s.slice(0, i) + close(st))];
+  for (const t of tries) { try { return JSON.parse(t); } catch { } }
+}
+const cutNote = '<div class="jt-leaf jt-cut">✂ The recorded text stops here, partway through the JSON.</div>';
+function treeNode(v, key) {
+  const k = key == null ? '' : `<span class="${typeof key === 'number' ? 'j-idx' : 'j-key'}">${esc(String(key))}</span><span class="jt-meta">: </span>`;
+  v = tryJSON(v) ?? v;
+  if (v && typeof v === 'object') {
+    const arr = Array.isArray(v), ents = arr ? v.map((x, i) => [i, x]) : Object.entries(v);
+    if (!ents.length) return `<div class="jt-leaf">${k}<span class="jt-meta">${arr ? '[ ]' : '{ }'}</span></div>`;
+    const prev = arr ? '' : `<span class="jt-prev">${esc(ents.slice(0, 4).map(([n]) => n).join(', '))}${ents.length > 4 ? ', …' : ''}</span>`;
+    return `<details class="jt-node" ${ents.length > 200 ? '' : 'open'}><summary>${k}<span class="jt-meta">${arr ? `[${ents.length}]` : `{${ents.length}}`}</span>${prev}</summary><div class="jt-kids">${
+      ents.map(([n, x]) => treeNode(x, n)).join('')}${CUT.has(v) ? cutNote : ''}</div></details>`;
+  }
+  const val = typeof v === 'string' ? (v === '' ? '<span class="jt-meta">""</span>' : `<span class="j-str">${esc(v)}</span>`)
+    : v == null ? '<span class="j-lit">null</span>' : typeof v === 'boolean' ? `<span class="j-lit">${v}</span>` : `<span class="j-num">${esc(String(v))}</span>`;
+  return `<div class="jt-leaf">${k}${val}</div>`;
+}
+// The top level shows its keys directly, without a fold of its own; the expand/collapse bar only when something folds.
+function treeHTML(v) {
+  v = tryJSON(v) ?? v;
+  const top = v && typeof v === 'object' && Object.keys(v).length ? (Array.isArray(v) ? v.map((x, i) => [i, x]) : Object.entries(v)) : null;
+  const body = top ? top.map(([n, x]) => treeNode(x, n)).join('') + (CUT.has(v) ? cutNote : '') : treeNode(v);
+  const folds = top && top.some(([, x]) => { const p = tryJSON(x) ?? x; return p && typeof p === 'object' && Object.keys(p).length; });
+  return `<div class="jtree">${folds ? '<div class="jt-bar"><button type="button" class="btn ghost sm" data-jt="open">Expand all</button><button type="button" class="btn ghost sm" data-jt="close">Collapse all</button></div>' : '<div style="height:8px"></div>'}${body}</div>`;
+}
+
 /* LangChain / OpenAI style chat messages, read as messages rather than JSON. */
 const isMsg = (m) => m && typeof m === 'object' && !Array.isArray(m) && 'content' in m && (m.type || m.role);
 function asMessages(v) {
   if (Array.isArray(v) && v.length && v.every(isMsg)) return v;
   if (isMsg(v)) return [v];
+  // A LangGraph node's state update, {"messages": [...]}, reads as the messages themselves.
+  if (v && typeof v === 'object' && Object.keys(v).length === 1 && Array.isArray(v.messages)) return asMessages(v.messages);
   return null;
 }
 const ROLES = { human: 'user', ai: 'assistant', system: 'system', tool: 'tool', AIMessageChunk: 'assistant' };
@@ -661,19 +754,39 @@ function msgText(c) {
 function messagesHTML(msgs, highlightVars) {
   return msgs.map(m => {
     const role = m.role || ROLES[m.type] || m.type;
-    let body = esc(msgText(m.content));
+    const json = !highlightVars && tryJSON(m.content);
+    let body = json ? '' : esc(msgText(m.content));
     if (highlightVars) body = body.replace(/\{\{\s*\w+\s*\}\}/g, x => `<mark class="var">${x}</mark>`);
-    const calls = (m.tool_calls || []).map(t => `<div class="msg-head">${kindTag('tool')}<span class="mono">${esc(t.name)}</span></div><pre class="code" style="border:0;border-radius:0">${jsonHTML(t.args)}</pre>`).join('');
+    const args = (t) => highlightVars ? `<pre class="code" style="border:0;border-radius:0">${jsonHTML(t.args)}</pre>` : treeHTML(t.args);
+    const calls = (m.tool_calls || []).map(t => `<div class="msg-head">${kindTag('tool')}<span class="mono">${esc(t.name)}</span></div>${args(t)}`).join('');
     return `<div class="msg"><div class="msg-head"><span class="tag r-${esc(role)}">${esc(role)}</span>${m.name ? `<span class="muted mono">${esc(m.name)}</span>` : ''}</div>${
-      body.trim() ? `<div class="msg-body">${body}</div>` : ''}${calls}</div>`;
+      json ? treeHTML(json) : body.trim() ? `<div class="msg-body">${body}</div>` : ''}${calls}</div>`;
   }).join('');
+}
+const tplText = (t) => typeof t === 'string' ? t : (t || []).map(m => `[${m.role || ROLES[m.type] || m.type}]\n${msgText(m.content)}`).join('\n\n');
+// Line diff by longest common subsequence: [[' ' | '-' | '+', line]].
+// shortcut: O(lines²) time and memory, fine for prompts; switch to Myers if prompts reach tens of thousands of lines.
+function lineDiff(a, b) {
+  const A = a.split('\n'), B = b.split('\n'), n = A.length, m = B.length;
+  const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const out = []; let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (A[i] === B[j]) { out.push([' ', A[i]]); i++; j++; }
+    else if (L[i + 1][j] >= L[i][j + 1]) out.push(['-', A[i++]]);
+    else out.push(['+', B[j++]]);
+  }
+  while (i < n) out.push(['-', A[i++]]);
+  while (j < m) out.push(['+', B[j++]]);
+  return out;
 }
 function valueHTML(v) {
   if (v == null || v === '') return '<p class="muted" style="margin:0">Nothing recorded.</p>';
   const msgs = !rawJSON && asMessages(v);
   if (msgs) return messagesHTML(msgs);
-  if (typeof v === 'string' && !rawJSON) return `<div class="msg"><div class="msg-body">${esc(v)}</div></div>`;
-  return codeBlock(v);
+  if (rawJSON) return codeBlock(v);
+  if (typeof v === 'string' && tryJSON(v) === undefined) return `<div class="msg"><div class="msg-body">${esc(v)}</div></div>`;
+  return treeHTML(v);
 }
 
 /* ---------------- dataset files ---------------- */
@@ -743,6 +856,7 @@ const scorerName = (k) => esc(SCORERS[k] || k);
 const fmtScore = (x) => x == null || !isFinite(x) ? DASH : (+x).toFixed(2);
 const mean = (xs) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 // Built-in scorers first in a fixed order, then custom ones alphabetically, so columns never jump between pages.
+const scoreChips = (sc) => Object.entries(sc || {}).map(([k, v]) => `<span class="tag" title="${scorerName(k)}: mean of its scores">${esc(k)} ${fmtScore(v)}</span>`).join(' ') || DASH;
 const scoreKeys = (rows) => {
   const ks = new Set(rows.flatMap(r => Object.keys(r.avg_scores || r.scores || {})));
   return [...Object.keys(SCORERS).filter(k => ks.has(k)), ...[...ks].filter(k => !SCORERS[k]).sort()];
@@ -871,14 +985,15 @@ const SPAN_MEASURES = [['tokens', 'Tokens'], ['input_tokens', 'Input tokens'], [
   ['errors', 'Errors'], ['error_rate', 'Error rate'], ['users', 'Users'], ['sessions', 'Sessions']];
 const SPAN_DIMS = [['model', 'Model'], ['name', 'Name'], ['kind', 'Kind'], ['status', 'Status'], ['user', 'User'], ['session', 'Session']];
 const DQ = {
-  allSources: [['traces', 'Traces', 'spans'], ['spans', 'Spans (every step)', 'spans'], ['logs', 'Logs', 'logs']],
+  allSources: [['traces', 'Traces', 'spans'], ['spans', 'Spans (every step)', 'spans'], ['scores', 'Scores', 'spans'], ['logs', 'Logs', 'logs']],
   get sources() { return this.allSources.filter(([, , m]) => m === 'logs' ? has('logs') : ['traces', 'sessions', 'experiments'].some(has)); },
   measures: {
     traces: [['count', 'Traces'], ...SPAN_MEASURES],
     spans: [['count', 'Spans'], ['traces', 'Traces'], ...SPAN_MEASURES],
     logs: [['count', 'Log lines'], ['errors', 'Errors'], ['warnings', 'Warnings'], ['error_rate', 'Error rate'], ['services', 'Services']],
+    scores: [['score_avg', 'Score, average'], ['score_min', 'Score, lowest'], ['score_max', 'Score, highest'], ['count', 'Scores given'], ['traces', 'Traces scored']],
   },
-  dims: { traces: SPAN_DIMS, spans: SPAN_DIMS, logs: [['level', 'Level'], ['service', 'Service'], ['message', 'Message']] },
+  dims: { traces: SPAN_DIMS, spans: SPAN_DIMS, logs: [['level', 'Level'], ['service', 'Service'], ['message', 'Message']], scores: [['name', 'Name'], ['source', 'Source']] },
   types: [['number', 'Number'], ['line', 'Line'], ['area', 'Stacked area'], ['bar', 'Bars'], ['hbar', 'Ranked bars'], ['donut', 'Donut'], ['table', 'Table']],
   ranges: [[1, 'Last hour'], [24, 'Last 24 hours'], [168, 'Last 7 days'], [720, 'Last 30 days'], [2160, 'Last 90 days']],
   widths: [[3, '¼'], [4, '⅓'], [6, '½'], [8, '⅔'], [12, 'Full']],
@@ -886,7 +1001,7 @@ const DQ = {
 };
 const uid = () => Math.random().toString(36).slice(2, 10);
 const label = (list, v) => (list.find(([k]) => k === v) || [, v])[1];
-const additive = (m) => !/latency|rate/.test(m);
+const additive = (m) => !/latency|rate|score_/.test(m);
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 function fmtVal(m, v) {
   if (v == null || !isFinite(v)) return '—';
@@ -1426,6 +1541,7 @@ const views = {
       { h: 'Tokens in / out', key: 'tokens', sort: 'tokens', cls: 'num', v: r => `${fmtTok(r.input_tokens)} <span class="muted">/</span> ${fmtTok(r.output_tokens)}` },
       { h: 'Cost', key: 'cost', sort: 'cost', cls: 'num', v: r => costOf(r.cost, r.input_tokens || r.output_tokens) },
       { h: 'Latency', key: 'latency', sort: 'latency', cls: 'num', v: r => fmtMs(durMs(r.start_time, r.end_time)) },
+      { h: 'Scores', key: 'scores', v: r => scoreChips(r.scores) },
       { h: 'Started', key: 'started', sort: 'start_time', cls: 'num', v: r => fmtWhen(r.start_time) },
     ];
     // Output and user start hidden: the defaults match the old table.
@@ -1448,7 +1564,7 @@ const views = {
     for (const k of ['q', 'level', 'service']) if (q[k]) p.set(k, q[k]);
     if (q.trace_id) p.set('trace_id', q.trace_id);
     if (q.since) p.set('hours', q.since);
-    const { logs: all, services } = await api('/v1/logs?' + p), logs = all.slice(0, PAGE);
+    const { logs: all, services, total } = await api('/v1/logs?' + p), logs = all.slice(0, PAGE);
     const link = (patch) => '#logs' + Object.entries({ ...q, page: '', ...patch }).filter(([k, v]) => v && k !== 'logs').map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('');
     const LVL = { trace: 'muted', debug: 'muted', info: 'blue', warn: 'amber', error: 'red', fatal: 'red' };
     const sel = (id, opts) => `<select id="${id}" aria-label="${id}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${(q[id] || '') === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
@@ -1466,7 +1582,7 @@ const views = {
       { h: 'Attributes', cls: 'clip', v: l => l.attributes ? `<span title="${esc(JSON.stringify(l.attributes, null, 1))}">${preview(l.attributes)}</span>` : DASH },
       { h: 'Trace', cls: 'id', v: l => l.trace_id ? `<a href="#trace=${esc(l.trace_id)}">${esc(l.trace_id.slice(0, 8))}</a>` : DASH },
     ] });
-    const more = pager(q, all, link({}));
+    const more = pager(q, all, link({}), total);
     render(pageHead('Logs', { actions: `<button class="btn" id="refresh">${icon('refresh')}Refresh</button>` }) + `<section class="panel">${bar}${t}${more}</section>`);
     $('#refresh').onclick = () => route();
     for (const id of ['level', 'service', 'since']) $('#' + id).onchange = (e) => { location.hash = link({ [id]: e.target.value }); };
@@ -1475,7 +1591,7 @@ const views = {
   },
 
   async trace(q) {
-    const { spans } = await api('/v1/traces/' + q.trace);
+    const { spans, scores = [] } = await api('/v1/traces/' + q.trace);
     const seen = JSON.parse(localStorage.getItem('klepsydra_seen') || '[]');
     if (!seen.includes(q.trace)) localStorage.setItem('klepsydra_seen', JSON.stringify([q.trace, ...seen].slice(0, 500)));
     const ids = new Set(spans.map(s => s.id)), kids = {};
@@ -1503,6 +1619,22 @@ const views = {
       fact('Tokens in / out', `${fmtTok(sum('input_tokens'))} / ${fmtTok(sum('output_tokens'))}`),
       fact('Cost', costs.length ? fmtCost(sum('cost')) : costOf(null, sum('input_tokens') + sum('output_tokens'))),
     ].join('')}</dl>`;
+    const scorePanel = `<section class="panel" aria-label="Scores">
+      <div class="panel-head"><h2>Scores</h2><span class="muted" style="font-size:12px">User feedback, reviews and the online judge. Add one to annotate this trace.</span></div>
+      ${scores.length ? table({ rows: scores, cols: [
+        { h: 'Name', v: x => `<span class="mono">${esc(x.name)}</span>` },
+        { h: 'Value', cls: 'num', v: x => fmtScore(x.value) },
+        { h: 'Source', v: x => `<span class="tag">${esc(x.source)}</span>` },
+        { h: 'Comment', cls: 'clip', v: x => x.comment ? `<span title="${esc(x.comment)}">${esc(x.comment)}</span>` : DASH },
+        { h: 'When', cls: 'num', v: x => fmtWhen(x.created_at) },
+        { h: '', cls: 'num', v: x => `<button class="btn ghost sm" data-unscore="${x.id}" aria-label="Delete score ${esc(x.name)}">Delete</button>` },
+      ] }) : ''}
+      <form class="panel-body form-row" id="addScore">
+        <label class="field"><span>Name</span><input name="name" required maxlength="100" placeholder="correct" value="${esc(scores.find(x => x.source === 'human')?.name || '')}"></label>
+        <label class="field"><span>Value</span><input name="value" type="number" step="any" required placeholder="0 to 1" style="width:96px"></label>
+        <label class="field" style="flex:1"><span>Comment</span><input name="comment" placeholder="Optional"></label>
+        <button class="btn primary">${icon('plus')}Add score</button>
+      </form></section>`;
     const rows = lines.map(({ s, d }, i) => {
       const x = (+new Date(s.start_time) - t0) / total * 100;
       const w = (durMs(s.start_time, s.end_time) ?? 0) / total * 100;
@@ -1522,7 +1654,16 @@ const views = {
         <div class="axis" aria-hidden="true"><span>Span</span><span class="tok">Tok in/out</span><span class="ticks"><span>0</span><span>${fmtMs(total / 2)}</span><span>${fmtMs(total)}</span></span><span style="text-align:right">Time</span></div>
         <div class="tree replay" role="listbox" aria-label="Spans, use arrow keys" tabindex="0">${rows}</div>
       </section>
-      <section class="panel inspector sticky" id="inspector" aria-live="polite"></section></div>`);
+      <section class="panel inspector sticky" id="inspector" aria-live="polite"></section></div>` + scorePanel);
+    $('#addScore').onsubmit = async (ev) => {
+      ev.preventDefault();
+      const d = formData(ev.target);
+      try { await api('/v1/scores', 'POST', { trace_id: q.trace, name: d.name, value: +d.value, comment: d.comment || null, source: 'human' }); route(); }
+      catch (e) { toast(e.message, true); }
+    };
+    $$('[data-unscore]').forEach(b => b.onclick = async () => {
+      try { await api('/v1/scores/' + b.dataset.unscore, 'DELETE'); route(); } catch (e) { toast(e.message, true); }
+    });
     let sel = 0, tab = 'input';
     const tree = $('.tree');
     const inspect = () => {
@@ -1531,19 +1672,18 @@ const views = {
       tree.setAttribute('aria-activedescendant', 'span-' + sel);
       $('#span-' + sel).scrollIntoView({ block: 'nearest' });
       const val = { input: s.input, output: s.output, metadata: s.metadata }[tab];
-      const hasMsgs = asMessages(val) || typeof val === 'string';
       $('#inspector').innerHTML = `
         <div class="panel-head"><h2 class="insp-title">${esc(s.name)}</h2>${kindTag(s.kind)}${s.model ? `<span class="tag">${esc(s.model)}</span>` : ''}</div>
         <dl class="metrics">
           <div><dt>Duration</dt><dd>${fmtMs(durMs(s.start_time, s.end_time))}</dd></div>
-          <div><dt>Tokens in</dt><dd>${fmtTok(s.input_tokens)}</dd></div>
+          <div><dt>Tokens in</dt><dd>${fmtTok(s.input_tokens)}${s.cached_input_tokens ? ` <span class="muted" title="Read from the prompt cache, priced at the cached rate">(${fmtTok(s.cached_input_tokens)} cached)</span>` : ''}</dd></div>
           <div><dt>Tokens out</dt><dd>${fmtTok(s.output_tokens)}</dd></div>
           <div><dt>Cost</dt><dd>${costOf(s.cost, s.input_tokens || s.output_tokens, s.model)}</dd></div>
         </dl>
         ${s.error ? `<div class="tab-body" style="padding-bottom:0"><div class="callout err" style="margin:0"><p class="label" style="color:var(--red)">Error</p><pre class="code" style="max-height:200px">${esc(s.error)}</pre></div></div>` : ''}
         <div class="tabs" role="tablist">${['input', 'output', 'metadata'].map(t =>
           `<button role="tab" data-tab="${t}" aria-selected="${t === tab}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}
-          <span class="end"><label class="check"><input type="checkbox" id="raw" ${rawJSON ? 'checked' : ''} ${hasMsgs || rawJSON ? '' : 'disabled'}> Raw JSON</label></span></div>
+          <span class="end"><label class="check"><input type="checkbox" id="raw" ${rawJSON ? 'checked' : ''}> Raw JSON</label></span></div>
         <div class="tab-body" role="tabpanel">${valueHTML(val)}</div>`;
       $$('[role=tab]', $('#inspector')).forEach(b => b.onclick = () => { tab = b.dataset.tab; inspect(); });
       $('#raw').onchange = (e) => { rawJSON = e.target.checked; inspect(); };
@@ -1594,22 +1734,29 @@ const views = {
         ? `<div class="msg"><div class="msg-body">${esc(cur.template).replace(/\{\{\s*\w+\s*\}\}/g, x => `<mark class="var">${x}</mark>`)}</div></div>`
         : messagesHTML(cur.template, true);
       const vars = [...new Set(JSON.stringify(cur.template).match(/\{\{\s*\w+\s*\}\}/g) || [])].map(v => v.replace(/[{}\s]/g, ''));
-      return render(pageHead(esc(q.prompt), { crumbs: [['Prompts', '#prompts']], sub: `${vs.length} version${vs.length > 1 ? 's' : ''}` }) + `
+      const other = q.cmp && vs.find(v => String(v.version) === q.cmp && v !== cur);
+      const cmpSel = vs.length > 1 ? `<label class="check">Compare with <select id="cmp" aria-label="Compare with version"><option value="">Nothing</option>${vs.filter(v => v !== cur).map(v => `<option value="${v.version}" ${other === v ? 'selected' : ''}>v${v.version}</option>`).join('')}</select></label>` : '';
+      const diff = other && `<p class="label" style="margin:0">Changes from v${other.version} to v${cur.version}</p><pre class="code diff">${lineDiff(tplText(other.template), tplText(cur.template))
+        .map(([op, l]) => `<span class="${op === '+' ? 'd-add' : op === '-' ? 'd-del' : ''}">${op} ${esc(l)}</span>`).join('')}</pre>`;
+      render(pageHead(esc(q.prompt), { crumbs: [['Prompts', '#prompts']], sub: `${vs.length} version${vs.length > 1 ? 's' : ''}` }) + `
         <div class="split narrow">
           <section class="panel"><div class="panel-head"><h2>Versions</h2></div><ul class="versions">${vs.map(v => `
             <li><a href="${base}&v=${v.version}" aria-current="${v === cur}"><span class="mono">v${v.version}</span>${v.labels.map(l => `<span class="tag k-tool">${esc(l)}</span>`).join('')}<span class="when">${fmtWhen(v.created_at)}</span></a></li>`).join('')}</ul></section>
           <section class="panel">
-            <div class="panel-head"><h2>Version ${cur.version}</h2><div class="end">${cur.labels.map(l => `<span class="tag k-tool">${esc(l)}</span>`).join('')}</div></div>
+            <div class="panel-head"><h2>Version ${cur.version}</h2><div class="end">${cur.labels.map(l => `<span class="tag k-tool">${esc(l)}</span>`).join('')}${cmpSel}</div></div>
             <div class="tab-body">
               ${cur.config?.source === 'trace' ? `<div class="sub" style="margin:0">Captured automatically from <a href="#trace=${esc(cur.config.trace_id)}">a trace</a>${cur.config.model ? ` sent to <span class="mono">${esc(cur.config.model)}</span>` : ''}. A changed system prompt becomes a new version.</div>` : ''}
               ${vars.length ? `<div class="sub" style="margin:0">Variables: ${vars.map(v => `<mark class="var">${esc(v)}</mark>`).join(' ')}</div>` : ''}
-              ${tpl}
+              ${diff || tpl}
               ${Object.keys(cur.config || {}).length && cur.config.source !== 'trace' ? `<p class="label" style="margin:6px 0 0">Config</p>${codeBlock(cur.config)}` : ''}
               <p class="label" style="margin:6px 0 0">Fetch in code</p>
               <pre class="code">p = klepsydra.get_prompt(<span class="j-str">"${esc(q.prompt)}"</span>${cur.labels[0] ? `, label=<span class="j-str">"${esc(cur.labels[0])}"</span>` : `, version=<span class="j-num">${cur.version}</span>`})</pre>
             </div>
           </section>
         </div>`);
+      const c = $('#cmp');
+      if (c) c.onchange = () => { location.hash = `${base}&v=${cur.version}${c.value ? '&cmp=' + c.value : ''}`; };
+      return;
     }
     const rows = await api('/v1/prompts');
     render(pageHead('Prompts', { sub: 'Versioned prompts your app fetches at runtime. A label sits on one version at a time.' }) + `<section class="panel">${table({
@@ -1893,7 +2040,9 @@ const views = {
           { h: 'Name', v: p => `<span class="primary-link">${esc(p.name)}</span>` },
           { h: 'Project id', cls: 'id', v: p => `${p.id} <button class="btn ghost sm icon" data-copy="${p.id}" aria-label="Copy project id">${icon('copy')}</button>` },
           { h: 'Created', cls: 'num', v: p => fmtWhen(p.created_at) },
-          { h: '', cls: 'num', v: p => `<button class="btn sm" data-key="${p.id}" data-name="${esc(p.name)}">New API key</button>` },
+          { h: 'Keeps data', cls: 'num', v: p => p.retention_days ? p.retention_days + ' days' : 'Forever' },
+          { h: 'Online judge', cls: 'num', v: p => p.judge_sample_rate ? Math.round(p.judge_sample_rate * 1000) / 10 + '% of traces' : 'Off' },
+          { h: '', cls: 'num', v: p => `<button class="btn sm" data-settings="${p.id}">Settings and keys</button> <button class="btn sm" data-key="${p.id}" data-name="${esc(p.name)}">New API key</button>` },
         ] })}
       </section>
       <section class="panel">
@@ -1925,6 +2074,7 @@ const views = {
       const r = await api(`/admin/projects/${b.dataset.key}/keys`, 'POST', {});
       flash = { name: b.dataset.name, key: r.api_key }; route();
     }));
+    $$('[data-settings]').forEach(b => b.onclick = guard(async () => projectDialog(projects.find(p => p.id === b.dataset.settings))));
     $('#newUser').onsubmit = guard(async (ev) => {
       const f = ev.target, d = formData(f);
       await api('/admin/users', 'POST', { email: d.email, name: d.name || null, password: d.password || null, is_admin: f.role.value === 'admin', project_ids: ids(f) });
@@ -1945,6 +2095,43 @@ const views = {
     }));
   },
 };
+
+async function projectDialog(p) {
+  const keys = await api(`/admin/projects/${p.id}/keys`);
+  const dlg = dialog(`<form><div class="panel-head"><h2>${esc(p.name)}</h2></div><div class="stack">
+    <label class="field"><span>Keep traces, logs and scores for</span>
+      <span class="form-row"><input name="days" type="number" min="1" step="1" value="${p.retention_days ?? ''}" placeholder="Forever" style="width:120px" aria-label="Days to keep data"> days</span>
+      <span class="muted" style="font-size:12px">Older data is deleted every hour, and right after you save. Empty keeps everything. Prompts and datasets are never deleted.</span></label>
+    <label class="field"><span>Online judge: share of finished traces graded by the LLM judge</span>
+      <span class="form-row"><input name="rate" type="number" min="0" max="100" step="any" value="${Math.round((p.judge_sample_rate || 0) * 1000) / 10}" style="width:120px" aria-label="Percent of traces judged"> %</span>
+      <span class="muted" style="font-size:12px">Needs a model on the server (LLM_BASE_URL or AZURE_OPENAI_ENDPOINT). The grade shows as the <span class="mono">llm_judge</span> score of the trace.</span></label>
+    <label class="field"><span>Judging criteria</span><textarea name="criteria" rows="3" placeholder="Default: is the output correct, and does it fully answer the input?">${esc(p.judge_criteria || '')}</textarea></label>
+    <label class="field"><span>Judge model</span><input name="model" value="${esc(p.judge_model || '')}" placeholder="Default: LLM_DEFAULT_MODEL"></label>
+    <div class="field"><span>Costs</span><div class="form-row"><button type="button" class="btn sm" id="recompute">Recompute stored costs</button>
+      <span class="muted" style="font-size:12px">Prices every stored span again with today's model prices. Costs your app sent itself stay.</span></div></div>
+    <div class="field"><span>API keys</span>${keys.length ? `<ul class="keys">${keys.map(k => `<li>${k.prefix ? esc(k.prefix) + '…' : '<span class="muted">older key, no prefix</span>'}<span class="muted">${fmtWhen(k.created_at)}</span><button type="button" class="btn sm danger" data-revoke="${k.id}">Revoke</button></li>`).join('')}</ul>` : '<span class="muted">No keys.</span>'}</div>
+  </div><div class="foot"><button type="button" class="btn" id="pCancel">Cancel</button><button class="btn primary">Save</button></div></form>`);
+  dlg.classList.add('narrow');
+  const f = $('form', dlg);
+  $('#pCancel', dlg).onclick = () => dlg.close();
+  $('#recompute', dlg).onclick = async () => {
+    try { await api('/v1/models/recompute', 'POST', {}, p.id); toast('Recomputing costs. Pages show the new costs in a few seconds.'); } catch (e) { toast(e.message, true); }
+  };
+  $$('[data-revoke]', dlg).forEach(b => b.onclick = async () => {
+    if (!confirm('Revoke this key? Apps using it stop sending data within a minute.')) return;
+    try { await api(`/admin/projects/${p.id}/keys/${b.dataset.revoke}`, 'DELETE'); b.closest('li').remove(); toast('Key revoked'); } catch (e) { toast(e.message, true); }
+  });
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const days = f.days.value.trim(), rate = +f.rate.value || 0;
+    if (days && +days !== p.retention_days && !confirm(`Delete this project's traces, logs and scores older than ${days} days, now and every hour? This cannot be undone.`)) return;
+    try {
+      await api(`/admin/projects/${p.id}`, 'PUT', { retention_days: days ? +days : null, judge_sample_rate: Math.min(100, Math.max(0, rate)) / 100,
+        judge_criteria: f.criteria.value, judge_model: f.model.value });
+      dlg.close(); toast('Saved'); route();
+    } catch (e) { toast(e.message, true); }
+  };
+}
 
 function onboarding() {
   const host = location.origin;

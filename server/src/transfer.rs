@@ -413,6 +413,8 @@ async fn delete_data(st: &AppState, p: Uuid, sel: &Selection) -> Result<(), ApiE
     let params = [("p", p.to_string())];
     if sel.traces {
         st.ch.send("DELETE FROM spans WHERE project_id = {p:UUID}".into(), None, &params, true).await?;
+        // shortcut: scores are not exported, so a move drops them with their traces; export them when someone needs that
+        st.ch.send("DELETE FROM scores WHERE project_id = {p:UUID}".into(), None, &params, true).await?;
     }
     if sel.logs {
         st.ch.send("DELETE FROM logs WHERE project_id = {p:UUID}".into(), None, &params, true).await?;

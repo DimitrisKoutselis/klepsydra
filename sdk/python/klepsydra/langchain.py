@@ -76,6 +76,12 @@ class KlepsydraCallbackHandler(BaseCallbackHandler):
             legacy = (response.llm_output or {}).get("token_usage") or {}
             s["input_tokens"] = usage.get("input_tokens", legacy.get("prompt_tokens"))
             s["output_tokens"] = usage.get("output_tokens", legacy.get("completion_tokens"))
+            # tokens read from the provider's prompt cache (part of input_tokens), priced at the cached rate
+            cached = (usage.get("input_token_details") or {}).get("cache_read")
+            if cached is None:
+                cached = (legacy.get("prompt_tokens_details") or {}).get("cached_tokens")
+            if cached:
+                s["cached_input_tokens"] = cached
             # the model the provider reports (often a dated snapshot) beats the requested one
             s["model"] = (getattr(msg, "response_metadata", None) or {}).get("model_name") \
                 or (response.llm_output or {}).get("model_name") or s.get("model")
