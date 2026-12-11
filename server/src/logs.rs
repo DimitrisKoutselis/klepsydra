@@ -94,6 +94,7 @@ pub(crate) async fn store(st: &AppState, p: Uuid, rows: Vec<LogRow>) -> Result<u
         body.push('\n');
     }
     st.ch.send(body, Some("INSERT INTO logs FORMAT JSONEachRow"), &[], true).await?;
+    st.live(p, "logs", None);
     Ok(rows.len())
 }
 
