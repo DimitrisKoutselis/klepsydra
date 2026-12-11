@@ -177,6 +177,22 @@
   /* ---------- code & json ---------- */
   pre.code { margin: 0; padding: 12px 14px; background: var(--ground); border: 1px solid var(--seam); border-radius: 6px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; color: var(--soft); max-height: 62vh; overflow: auto; }
   .j-key { color: var(--blue); } .j-str { color: #a5d6ff; } .j-num { color: var(--purple); } .j-lit { color: var(--amber); }
+  /* JSON tree: objects and arrays fold; open by default */
+  .jtree { font: 12.5px/1.65 var(--mono); background: var(--ground); border: 1px solid var(--seam); border-radius: 6px; padding: 0 12px 8px; max-height: 60vh; overflow: auto; }
+  .msg .jtree { border: 0; border-radius: 0; max-height: 46vh; }
+  .jt-bar { position: sticky; top: 0; display: flex; justify-content: flex-end; gap: 4px; padding: 6px 0 2px; background: var(--ground); }
+  .jt-node > summary { cursor: pointer; list-style: none; border-radius: 3px; }
+  .jt-node > summary::-webkit-details-marker { display: none; }
+  .jt-node > summary::before { content: "▸"; display: inline-block; width: 14px; color: var(--muted); transition: transform .15s var(--ease); }
+  .jt-node[open] > summary::before { transform: rotate(90deg); }
+  .jt-node > summary:hover { background: var(--elev); }
+  .jt-kids { margin-left: 5px; padding-left: 12px; border-left: 1px solid var(--seam); }
+  .jt-leaf { padding-left: 14px; white-space: pre-wrap; word-break: break-word; }
+  .jt-meta, .j-idx { color: var(--muted); }
+  .jt-prev { color: var(--muted); margin-left: 6px; }
+  .jt-cut { color: var(--amber); margin-top: 4px; }
+  .jt-node[open] > summary .jt-prev { display: none; }
+  @media (prefers-reduced-motion: reduce) { .jt-node > summary::before { transition: none; } }
   pre.code .c { color: var(--muted); }
 
   /* ---------- trace detail ---------- */
@@ -630,6 +646,8 @@ document.addEventListener('click', (e) => {
   if (tr && !e.target.closest('a, button, input, label, select, details')) location.hash = tr.dataset.href;
   const c = e.target.closest('[data-copy]');
   if (c) copy(c.dataset.copy);
+  const jt = e.target.closest('[data-jt]');
+  if (jt) $$('details.jt-node', jt.closest('.jtree')).forEach(d => { d.open = jt.dataset.jt === 'open'; });
 });
 
 function pageHead(title, { crumbs = [], sub = '', actions = '' } = {}) {
@@ -645,11 +663,64 @@ function jsonHTML(v) {
 }
 const codeBlock = (v) => `<pre class="code">${jsonHTML(v)}</pre>`;
 
+/* JSON as a foldable key/value tree. A string that holds a JSON object or array (tool outputs, tool-call args)
+   unfolds too. Every node starts open, except very wide ones, which would flood the page. */
+const CUT = new WeakSet(); // values rebuilt from JSON text that stops partway
+function tryJSON(v) {
+  if (typeof v !== 'string' || !/^\s*[[{]/.test(v)) return undefined;
+  try { const p = JSON.parse(v); return p && typeof p === 'object' ? p : undefined; } catch { }
+  const p = repairJSON(v);
+  if (p && typeof p === 'object') { CUT.add(p); return p; }
+}
+/* JSON text cut off partway (apps often trim long tool outputs): close the open string and brackets, or else drop
+   back to an earlier comma, so the tree shows everything up to the cut. Undefined when it is not JSON after all. */
+function repairJSON(s) {
+  const stack = [], commas = [];
+  let str = false, esc = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (str) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') str = false; continue; }
+    if (c === '"') str = true;
+    else if (c === '{' || c === '[') stack.push(c === '{' ? '}' : ']');
+    else if (c === '}' || c === ']') stack.pop();
+    else if (c === ',') commas.push([i, stack.slice()]);
+  }
+  if (!stack.length) return undefined; // balanced yet invalid: not cut JSON, just not JSON
+  const close = (st) => st.slice().reverse().join('');
+  const tries = [s + (esc ? '\\' : '') + (str ? '"' : '') + close(stack), ...commas.slice(-8).reverse().map(([i, st]) => s.slice(0, i) + close(st))];
+  for (const t of tries) { try { return JSON.parse(t); } catch { } }
+}
+const cutNote = '<div class="jt-leaf jt-cut">✂ The recorded text stops here, partway through the JSON.</div>';
+function treeNode(v, key) {
+  const k = key == null ? '' : `<span class="${typeof key === 'number' ? 'j-idx' : 'j-key'}">${esc(String(key))}</span><span class="jt-meta">: </span>`;
+  v = tryJSON(v) ?? v;
+  if (v && typeof v === 'object') {
+    const arr = Array.isArray(v), ents = arr ? v.map((x, i) => [i, x]) : Object.entries(v);
+    if (!ents.length) return `<div class="jt-leaf">${k}<span class="jt-meta">${arr ? '[ ]' : '{ }'}</span></div>`;
+    const prev = arr ? '' : `<span class="jt-prev">${esc(ents.slice(0, 4).map(([n]) => n).join(', '))}${ents.length > 4 ? ', …' : ''}</span>`;
+    return `<details class="jt-node" ${ents.length > 200 ? '' : 'open'}><summary>${k}<span class="jt-meta">${arr ? `[${ents.length}]` : `{${ents.length}}`}</span>${prev}</summary><div class="jt-kids">${
+      ents.map(([n, x]) => treeNode(x, n)).join('')}${CUT.has(v) ? cutNote : ''}</div></details>`;
+  }
+  const val = typeof v === 'string' ? (v === '' ? '<span class="jt-meta">""</span>' : `<span class="j-str">${esc(v)}</span>`)
+    : v == null ? '<span class="j-lit">null</span>' : typeof v === 'boolean' ? `<span class="j-lit">${v}</span>` : `<span class="j-num">${esc(String(v))}</span>`;
+  return `<div class="jt-leaf">${k}${val}</div>`;
+}
+// The top level shows its keys directly, without a fold of its own; the expand/collapse bar only when something folds.
+function treeHTML(v) {
+  v = tryJSON(v) ?? v;
+  const top = v && typeof v === 'object' && Object.keys(v).length ? (Array.isArray(v) ? v.map((x, i) => [i, x]) : Object.entries(v)) : null;
+  const body = top ? top.map(([n, x]) => treeNode(x, n)).join('') + (CUT.has(v) ? cutNote : '') : treeNode(v);
+  const folds = top && top.some(([, x]) => { const p = tryJSON(x) ?? x; return p && typeof p === 'object' && Object.keys(p).length; });
+  return `<div class="jtree">${folds ? '<div class="jt-bar"><button type="button" class="btn ghost sm" data-jt="open">Expand all</button><button type="button" class="btn ghost sm" data-jt="close">Collapse all</button></div>' : '<div style="height:8px"></div>'}${body}</div>`;
+}
+
 /* LangChain / OpenAI style chat messages, read as messages rather than JSON. */
 const isMsg = (m) => m && typeof m === 'object' && !Array.isArray(m) && 'content' in m && (m.type || m.role);
 function asMessages(v) {
   if (Array.isArray(v) && v.length && v.every(isMsg)) return v;
   if (isMsg(v)) return [v];
+  // A LangGraph node's state update, {"messages": [...]}, reads as the messages themselves.
+  if (v && typeof v === 'object' && Object.keys(v).length === 1 && Array.isArray(v.messages)) return asMessages(v.messages);
   return null;
 }
 const ROLES = { human: 'user', ai: 'assistant', system: 'system', tool: 'tool', AIMessageChunk: 'assistant' };
@@ -661,19 +732,22 @@ function msgText(c) {
 function messagesHTML(msgs, highlightVars) {
   return msgs.map(m => {
     const role = m.role || ROLES[m.type] || m.type;
-    let body = esc(msgText(m.content));
+    const json = !highlightVars && tryJSON(m.content);
+    let body = json ? '' : esc(msgText(m.content));
     if (highlightVars) body = body.replace(/\{\{\s*\w+\s*\}\}/g, x => `<mark class="var">${x}</mark>`);
-    const calls = (m.tool_calls || []).map(t => `<div class="msg-head">${kindTag('tool')}<span class="mono">${esc(t.name)}</span></div><pre class="code" style="border:0;border-radius:0">${jsonHTML(t.args)}</pre>`).join('');
+    const args = (t) => highlightVars ? `<pre class="code" style="border:0;border-radius:0">${jsonHTML(t.args)}</pre>` : treeHTML(t.args);
+    const calls = (m.tool_calls || []).map(t => `<div class="msg-head">${kindTag('tool')}<span class="mono">${esc(t.name)}</span></div>${args(t)}`).join('');
     return `<div class="msg"><div class="msg-head"><span class="tag r-${esc(role)}">${esc(role)}</span>${m.name ? `<span class="muted mono">${esc(m.name)}</span>` : ''}</div>${
-      body.trim() ? `<div class="msg-body">${body}</div>` : ''}${calls}</div>`;
+      json ? treeHTML(json) : body.trim() ? `<div class="msg-body">${body}</div>` : ''}${calls}</div>`;
   }).join('');
 }
 function valueHTML(v) {
   if (v == null || v === '') return '<p class="muted" style="margin:0">Nothing recorded.</p>';
   const msgs = !rawJSON && asMessages(v);
   if (msgs) return messagesHTML(msgs);
-  if (typeof v === 'string' && !rawJSON) return `<div class="msg"><div class="msg-body">${esc(v)}</div></div>`;
-  return codeBlock(v);
+  if (rawJSON) return codeBlock(v);
+  if (typeof v === 'string' && tryJSON(v) === undefined) return `<div class="msg"><div class="msg-body">${esc(v)}</div></div>`;
+  return treeHTML(v);
 }
 
 /* ---------------- dataset files ---------------- */
@@ -1531,7 +1605,6 @@ const views = {
       tree.setAttribute('aria-activedescendant', 'span-' + sel);
       $('#span-' + sel).scrollIntoView({ block: 'nearest' });
       const val = { input: s.input, output: s.output, metadata: s.metadata }[tab];
-      const hasMsgs = asMessages(val) || typeof val === 'string';
       $('#inspector').innerHTML = `
         <div class="panel-head"><h2 class="insp-title">${esc(s.name)}</h2>${kindTag(s.kind)}${s.model ? `<span class="tag">${esc(s.model)}</span>` : ''}</div>
         <dl class="metrics">
@@ -1543,7 +1616,7 @@ const views = {
         ${s.error ? `<div class="tab-body" style="padding-bottom:0"><div class="callout err" style="margin:0"><p class="label" style="color:var(--red)">Error</p><pre class="code" style="max-height:200px">${esc(s.error)}</pre></div></div>` : ''}
         <div class="tabs" role="tablist">${['input', 'output', 'metadata'].map(t =>
           `<button role="tab" data-tab="${t}" aria-selected="${t === tab}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}
-          <span class="end"><label class="check"><input type="checkbox" id="raw" ${rawJSON ? 'checked' : ''} ${hasMsgs || rawJSON ? '' : 'disabled'}> Raw JSON</label></span></div>
+          <span class="end"><label class="check"><input type="checkbox" id="raw" ${rawJSON ? 'checked' : ''}> Raw JSON</label></span></div>
         <div class="tab-body" role="tabpanel">${valueHTML(val)}</div>`;
       $$('[role=tab]', $('#inspector')).forEach(b => b.onclick = () => { tab = b.dataset.tab; inspect(); });
       $('#raw').onchange = (e) => { rawJSON = e.target.checked; inspect(); };
