@@ -292,12 +292,15 @@ pub async fn list_traces(Project(p): Project, State(st): State<AppState>, Query(
     let early = order == "start_time DESC" && outer.len() == 1;
     let (inner_page, outer_page) = if early { ("ORDER BY start_time DESC LIMIT {limit:UInt32} OFFSET {offset:UInt32}", "") }
         else { ("", "LIMIT {limit:UInt32} OFFSET {offset:UInt32}") };
+    // Every row carries the match count, for the UI's "Page X of Y". The early path pages roots first, so it counts them apart.
+    let total = if early { format!("(SELECT count() FROM spans FINAL WHERE project_id = {{p:UUID}} AND parent_id IS NULL {root})") }
+        else { "count() OVER ()".to_string() };
     let sql = format!(
         r#"WITH roots AS (
              SELECT trace_id, name, session_id, user_id, start_time, end_time, input, output, error,
                     dateDiff('microsecond', start_time, end_time) / 1e6 AS latency_s
              FROM spans FINAL WHERE project_id = {{p:UUID}} AND parent_id IS NULL {root} {inner_page})
-           SELECT * FROM (
+           SELECT *, {total} AS total FROM (
              SELECT roots.*, a.spans AS spans, a.input_tokens AS input_tokens, a.output_tokens AS output_tokens, a.cost AS cost
              FROM roots LEFT JOIN (
                SELECT trace_id, count() AS spans, sum(input_tokens) AS input_tokens, sum(output_tokens) AS output_tokens, sum(cost) AS cost
@@ -343,7 +346,7 @@ pub async fn list_sessions(Project(p): Project, State(st): State<AppState>, Quer
     let rows = st.ch.rows(
         &format!(r#"SELECT session_id, uniqExact(trace_id) AS traces, min(start_time) AS first,
                   max(coalesce(end_time, start_time)) AS last, sum(input_tokens) AS input_tokens,
-                  sum(output_tokens) AS output_tokens, sum(cost) AS cost
+                  sum(output_tokens) AS output_tokens, sum(cost) AS cost, count() OVER () AS total
            FROM spans FINAL WHERE project_id = {{p:UUID}} AND session_id IS NOT NULL {filter}
            GROUP BY session_id HAVING {having} ORDER BY {order}, last DESC LIMIT {{limit:UInt32}} OFFSET {{offset:UInt32}}"#),
         &params,
