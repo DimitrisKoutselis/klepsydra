@@ -285,6 +285,9 @@ pub async fn list(Project(p): Project, State(st): State<AppState>, Query(q): Que
         let esc = text.to_lowercase().replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
         params.push(("like", format!("%{esc}%")));
     }
+    // the match count, for the UI's "Page X of Y"; same filters, before paging
+    let count = sql.replacen("SELECT ts, id, level, service, message, attributes, trace_id, span_id", "SELECT count() AS n", 1);
+    let total = st.ch.rows(&count, &params).await?.first().map(|r| r["n"].clone()).unwrap_or(Value::Null);
     sql += " ORDER BY ts DESC LIMIT {limit:UInt32} OFFSET {offset:UInt32}";
     params.push(("limit", q.limit.unwrap_or(100).clamp(1, 1000).to_string()));
     params.push(("offset", q.offset.unwrap_or(0).to_string()));
@@ -299,7 +302,7 @@ pub async fn list(Project(p): Project, State(st): State<AppState>, Query(q): Que
         "SELECT service, count() AS n FROM logs FINAL WHERE project_id = {p:UUID} AND ts > now64(6) - INTERVAL 7 DAY GROUP BY service ORDER BY n DESC LIMIT 100",
         &[("p", p.to_string())],
     ).await?;
-    Ok(Json(json!({ "logs": logs, "services": services.iter().map(|r| r["service"].clone()).collect::<Vec<_>>() })))
+    Ok(Json(json!({ "logs": logs, "total": total, "services": services.iter().map(|r| r["service"].clone()).collect::<Vec<_>>() })))
 }
 
 /// OTLP protobuf logs (ExportLogsServiceRequest), only the fields Klepsydra keeps; turned into the OTLP JSON shape

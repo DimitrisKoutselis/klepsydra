@@ -157,6 +157,8 @@
   .more { display: flex; justify-content: center; padding: 12px; border-top: 1px solid var(--seam); }
   .pager { align-items: center; gap: 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
   .pager [aria-disabled=true] { opacity: .45; pointer-events: none; }
+  .pager-jump { display: flex; align-items: center; gap: 6px; }
+  .pager-jump input { width: 4.5em; margin-left: 4px; text-align: center; }
 
   /* ---------- empty / loading / callouts ---------- */
   .empty { padding: 36px 24px; text-align: center; color: var(--muted); }
@@ -546,13 +548,25 @@ const listLink = (view, q, patch = {}) => {
 const PAGE = 20;
 const pageOf = (q) => Math.max(1, parseInt(q.page, 10) || 1);
 const pageApi = (q) => ({ limit: PAGE + 1, offset: (pageOf(q) - 1) * PAGE });
+// `total` comes from the caller, else from the `total` the server puts on every row (absent on an empty page).
 function pager(q, rows, link, total = null) {
-  const page = pageOf(q), next = total == null ? rows.length > PAGE : page * PAGE < total;
+  total ??= rows[0]?.total ?? null;
+  if (total != null) total = Number(total);
+  const page = pageOf(q), last = total == null ? null : Math.max(1, Math.ceil(total / PAGE));
+  const next = last == null ? rows.length > PAGE : page < last;
   if (page === 1 && !next) return '';
-  const btn = (n, label, on) => on ? `<a class="btn sm" href="${link}&page=${n}">${label}</a>` : `<span class="btn sm" aria-disabled="true">${label}</span>`;
-  const of = total == null ? '' : ` of ${Math.max(1, Math.ceil(total / PAGE))}`;
-  return `<nav class="more pager" aria-label="Pages">${btn(page - 1, '‹ Previous', page > 1)}<span class="muted">Page ${page}${of}</span>${btn(page + 1, 'Next ›', next)}</nav>`;
+  const btn = (n, label, on, title) => on ? `<a class="btn sm" href="${link}&page=${n}" title="${title}">${label}</a>` : `<span class="btn sm" aria-disabled="true">${label}</span>`;
+  const jump = `<form class="pager-jump" data-link="${esc(link)}"><label class="muted">Page <input type="number" name="page" min="1"${last ? ` max="${last}"` : ''} value="${page}" aria-label="Page number"></label>${last ? `<span class="muted">of ${last}</span>` : ''}</form>`;
+  return `<nav class="more pager" aria-label="Pages">${btn(1, '« First', page > 1, 'First page')}${btn(page - 1, '‹ Previous', page > 1, 'Previous page')}${jump}${btn(page + 1, 'Next ›', next, 'Next page')}${btn(last, 'Last »', last != null && page < last, 'Last page')}</nav>`;
 }
+// Enter in the pager's page box jumps there, clamped to the known page range.
+document.addEventListener('submit', (e) => {
+  const f = e.target.closest('.pager-jump');
+  if (!f) return;
+  e.preventDefault();
+  const i = f.elements.page, n = Math.min(Math.max(1, parseInt(i.value, 10) || 1), parseInt(i.max, 10) || Infinity);
+  location.hash = f.dataset.link + '&page=' + n;
+});
 function listApi(q) {
   const p = {};
   if (q.q) p.q = q.q;
@@ -1522,7 +1536,7 @@ const views = {
     for (const k of ['q', 'level', 'service']) if (q[k]) p.set(k, q[k]);
     if (q.trace_id) p.set('trace_id', q.trace_id);
     if (q.since) p.set('hours', q.since);
-    const { logs: all, services } = await api('/v1/logs?' + p), logs = all.slice(0, PAGE);
+    const { logs: all, services, total } = await api('/v1/logs?' + p), logs = all.slice(0, PAGE);
     const link = (patch) => '#logs' + Object.entries({ ...q, page: '', ...patch }).filter(([k, v]) => v && k !== 'logs').map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('');
     const LVL = { trace: 'muted', debug: 'muted', info: 'blue', warn: 'amber', error: 'red', fatal: 'red' };
     const sel = (id, opts) => `<select id="${id}" aria-label="${id}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${(q[id] || '') === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
@@ -1540,7 +1554,7 @@ const views = {
       { h: 'Attributes', cls: 'clip', v: l => l.attributes ? `<span title="${esc(JSON.stringify(l.attributes, null, 1))}">${preview(l.attributes)}</span>` : DASH },
       { h: 'Trace', cls: 'id', v: l => l.trace_id ? `<a href="#trace=${esc(l.trace_id)}">${esc(l.trace_id.slice(0, 8))}</a>` : DASH },
     ] });
-    const more = pager(q, all, link({}));
+    const more = pager(q, all, link({}), total);
     render(pageHead('Logs', { actions: `<button class="btn" id="refresh">${icon('refresh')}Refresh</button>` }) + `<section class="panel">${bar}${t}${more}</section>`);
     $('#refresh').onclick = () => route();
     for (const id of ['level', 'service', 'since']) $('#' + id).onchange = (e) => { location.hash = link({ [id]: e.target.value }); };
