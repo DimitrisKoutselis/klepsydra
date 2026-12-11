@@ -10,6 +10,9 @@ mod gelf;
 mod live;
 mod logs;
 mod modules;
+mod otlp;
+mod retention;
+mod scores;
 mod transfer;
 
 use auth::{Admin, Project};
@@ -17,7 +20,7 @@ use axum::{
     extract::{DefaultBodyLimit, Path, Query, State},
     http::StatusCode,
     response::{Html, IntoResponse, Response},
-    routing::{get, post, put},
+    routing::{delete, get, post, put},
     Json, Router,
 };
 use serde::Deserialize;
@@ -37,8 +40,9 @@ pub struct AppState {
     http: reqwest::Client,
     auth: Arc<auth::AuthConfig>,
     admin_hash: Option<String>,
-    // key hash -> project. Keys are never revoked, so the cache never goes stale.
-    keys: Arc<RwLock<HashMap<String, Uuid>>>,
+    // key hash -> (project, when cached). Entries expire after auth::KEY_CACHE, so a key revoked on another
+    // replica stops working there within that time; this replica drops it at once.
+    keys: Arc<RwLock<HashMap<String, (Uuid, std::time::Instant)>>>,
     // the model for server-side experiments and the LLM judge; None when not configured
     llm: Option<Arc<experiments::Llm>>,
     // "something changed in project X": fans out to every open UI through /v1/live
@@ -66,6 +70,9 @@ async fn main() {
     if modules::M.on("logs") {
         gelf::start(st.clone()).await;
     }
+    if modules::M.clickhouse() {
+        tokio::spawn(retention::run(st.clone()));
+    }
 
     let m = &*modules::M;
     // always on: sign-in, users, projects and their API keys
@@ -83,17 +90,30 @@ async fn main() {
         .route("/auth/azure/login", get(auth::azure_login))
         .route("/auth/azure/callback", get(auth::azure_callback))
         .route("/admin/projects", get(list_projects).post(create_project))
-        .route("/admin/projects/{id}/keys", post(create_key))
+        .route("/admin/projects/{id}", put(update_project))
+        .route("/admin/projects/{id}/keys", get(list_keys).post(create_key))
+        .route("/admin/projects/{id}/keys/{key}", delete(revoke_key))
         .route("/admin/users", get(auth::list_users).post(auth::create_user))
         .route("/admin/users/{id}", put(auth::update_user).delete(auth::delete_user));
     if m.on("ui") {
         app = app.route("/", get(|| async { Html(include_str!("../ui/index.html")) })).route("/v1/live", get(live::stream));
     }
     if m.spans() {
-        app = app.route("/v1/ingest", post(ch::ingest)).route("/v1/models", get(list_models).post(set_model_price));
+        app = app
+            .route("/v1/ingest", post(ch::ingest))
+            .route("/v1/models", get(list_models).post(set_model_price))
+            .route("/v1/models/recompute", post(ch::recompute_costs))
+            .route("/v1/scores", post(scores::create))
+            .route("/v1/scores/{id}", delete(scores::remove));
+    }
+    // POST is OTLP trace ingest (an exporter's {endpoint}/v1/traces); GET lists traces
+    match (m.spans(), m.on("traces")) {
+        (true, true) => app = app.route("/v1/traces", get(ch::list_traces).post(otlp::ingest)),
+        (true, false) => app = app.route("/v1/traces", post(otlp::ingest)),
+        _ => {}
     }
     if m.on("traces") {
-        app = app.route("/v1/traces", get(ch::list_traces)).route("/v1/traces/{id}", get(ch::get_trace));
+        app = app.route("/v1/traces/{id}", get(ch::get_trace));
     }
     if m.on("sessions") {
         app = app.route("/v1/sessions", get(ch::list_sessions));
@@ -229,8 +249,53 @@ struct NewProject {
 
 async fn new_key(db: &PgPool, project: Uuid) -> Result<String, ApiError> {
     let key = format!("ak_{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-    sqlx::query("insert into api_keys (hash, project_id) values ($1, $2)").bind(sha(&key)).bind(project).execute(db).await?;
+    // the prefix (32 of the key's 244 random bits) lets people tell their keys apart; it cannot rebuild the key
+    sqlx::query("insert into api_keys (hash, project_id, prefix) values ($1, $2, $3)")
+        .bind(sha(&key)).bind(project).bind(&key[..11]).execute(db).await?;
     Ok(key)
+}
+
+async fn list_keys(_: Admin, State(st): State<AppState>, Path(id): Path<Uuid>) -> R {
+    let v = sqlx::query_scalar(
+        "select coalesce(json_agg(json_build_object('id', id, 'prefix', prefix, 'created_at', created_at) order by created_at), '[]')
+         from api_keys where project_id = $1",
+    )
+    .bind(id).fetch_one(&st.db).await?;
+    Ok(Json(v))
+}
+
+/// Revokes at once on this replica; other replicas stop accepting the key when their cache entry expires.
+async fn revoke_key(_: Admin, State(st): State<AppState>, Path((id, key)): Path<(Uuid, Uuid)>) -> R {
+    let hash: String = sqlx::query_scalar("delete from api_keys where project_id = $1 and id = $2 returning hash")
+        .bind(id).bind(key).fetch_one(&st.db).await?;
+    st.keys.write().unwrap().remove(&hash);
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct ProjectSettings {
+    /// None: keep data forever.
+    retention_days: Option<i32>,
+    #[serde(default)]
+    judge_sample_rate: f64,
+    judge_criteria: Option<String>,
+    judge_model: Option<String>,
+}
+
+/// PUT /admin/projects/{id}: replaces the project's settings.
+async fn update_project(_: Admin, State(st): State<AppState>, Path(id): Path<Uuid>, Json(b): Json<ProjectSettings>) -> R {
+    let blank = |s: Option<String>| s.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    let v: Value = sqlx::query_scalar(
+        "update projects set retention_days = $2, judge_sample_rate = $3, judge_criteria = $4, judge_model = $5 where id = $1
+         returning to_jsonb(projects)",
+    )
+    .bind(id).bind(b.retention_days).bind(b.judge_sample_rate).bind(blank(b.judge_criteria)).bind(blank(b.judge_model))
+    .fetch_one(&st.db).await?;
+    if let (Some(days), true) = (b.retention_days, modules::M.clickhouse()) {
+        let st = st.clone();
+        tokio::spawn(async move { retention::apply(&st, id, days).await });
+    }
+    Ok(Json(v))
 }
 
 async fn create_project(_: Admin, State(st): State<AppState>, Json(b): Json<NewProject>) -> R {
@@ -524,13 +589,14 @@ async fn add_run_item(Project(p): Project, State(st): State<AppState>, Path(id):
 struct Price {
     model: String,
     input_per_mtok: f64,
+    cached_input_per_mtok: Option<f64>,
     output_per_mtok: f64,
 }
 
 async fn list_models(Project(p): Project, State(st): State<AppState>) -> R {
     let v = sqlx::query_scalar(
         r#"select coalesce(json_agg(jsonb_build_object('model', model, 'input_per_mtok', input_per_mtok,
-                  'output_per_mtok', output_per_mtok, 'scope', case when project_id is null then 'global' else 'project' end)
+                  'cached_input_per_mtok', cached_input_per_mtok, 'output_per_mtok', output_per_mtok, 'scope', case when project_id is null then 'global' else 'project' end)
                   order by model), '[]')
            from model_prices where project_id is null or project_id = $1"#,
     )
@@ -539,15 +605,16 @@ async fn list_models(Project(p): Project, State(st): State<AppState>) -> R {
 }
 
 async fn set_model_price(Project(p): Project, State(st): State<AppState>, Json(b): Json<Price>) -> R {
-    if b.model.is_empty() || b.input_per_mtok < 0.0 || b.output_per_mtok < 0.0 {
+    if b.model.is_empty() || b.input_per_mtok < 0.0 || b.output_per_mtok < 0.0 || b.cached_input_per_mtok.is_some_and(|c| c < 0.0) {
         return Err(bad("model must be non-empty and prices non-negative"));
     }
-    // Applies to spans ingested from now on; stored costs are not recomputed.
+    // Applies to spans ingested from now on; POST /v1/models/recompute reprices the stored ones.
     sqlx::query(
-        r#"insert into model_prices (project_id, model, input_per_mtok, output_per_mtok) values ($1, $2, $3, $4)
-           on conflict (project_id, model) do update set input_per_mtok = excluded.input_per_mtok, output_per_mtok = excluded.output_per_mtok"#,
+        r#"insert into model_prices (project_id, model, input_per_mtok, cached_input_per_mtok, output_per_mtok) values ($1, $2, $3, $4, $5)
+           on conflict (project_id, model) do update set input_per_mtok = excluded.input_per_mtok,
+               cached_input_per_mtok = excluded.cached_input_per_mtok, output_per_mtok = excluded.output_per_mtok"#,
     )
-    .bind(p).bind(&b.model).bind(b.input_per_mtok).bind(b.output_per_mtok)
+    .bind(p).bind(&b.model).bind(b.input_per_mtok).bind(b.cached_input_per_mtok).bind(b.output_per_mtok)
     .execute(&st.db).await?;
     Ok(Json(json!({ "ok": true })))
 }

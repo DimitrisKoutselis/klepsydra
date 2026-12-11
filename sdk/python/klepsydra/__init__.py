@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import atexit
 import contextvars
 import dataclasses
@@ -36,7 +37,7 @@ from uuid import uuid4
 __all__ = [
     "init", "observe", "span", "session", "flush", "get_prompt", "create_prompt", "Prompt",
     "create_dataset", "add_dataset_items", "run_experiment", "exact_match", "contains", "llm_judge", "KlepsydraError",
-    "LogHandler",
+    "LogHandler", "score", "current_trace_id",
 ]
 
 log = logging.getLogger("klepsydra")
@@ -281,7 +282,8 @@ def _new_span(name: str, kind: str, input=None, metadata=None, parent: dict | No
 def span(name: str, kind: str = "span", input=None, metadata=None, session_id=None, user_id=None):
     """Open a span; nested spans and LangChain runs inside it become its children.
 
-    The yielded dict is the span: set s["output"], s["model"], s["input_tokens"], s["output_tokens"] or s["cost"] on it.
+    The yielded dict is the span: set s["output"], s["model"], s["input_tokens"], s["cached_input_tokens"],
+    s["output_tokens"] or s["cost"] on it.
     """
     s = _new_span(name, kind, input, metadata, _current.get(), session_id, user_id)
     token = _current.set(s)
@@ -335,6 +337,27 @@ def session(session_id: str, user_id: str | None = None):
         yield
     finally:
         _session.reset(token)
+
+
+def current_trace_id() -> str | None:
+    """The id of the trace being recorded in this context, to score it later (say, when the user votes)."""
+    cur = _current.get()
+    return cur["trace_id"] if cur else None
+
+
+def score(name: str, value: float | bool, trace_id: str | None = None, comment: str | None = None,
+          span_id: str | None = None, id: str | None = None) -> str:
+    """Score a trace: user feedback, a reviewer's grade, your own check. Returns the score id.
+
+    trace_id defaults to the trace being recorded in this context. Pass the id of an earlier score to replace it.
+
+        klepsydra.score("thumbs_up", True, trace_id=tid, comment="exactly what I needed")
+    """
+    trace_id = trace_id or current_trace_id()
+    if not trace_id:
+        raise KlepsydraError("score: no trace_id given and no trace is being recorded here")
+    body = {"trace_id": trace_id, "name": name, "value": value, "comment": comment, "span_id": span_id, "id": id}
+    return _request("POST", "/v1/scores", {k: v for k, v in body.items() if v is not None})["id"]
 
 
 # ---------- prompts ----------
@@ -409,6 +432,7 @@ def run_experiment(dataset: str, task, evaluators=(), name: str | None = None, m
     """Run task(input) on every dataset item, trace each call, score it, and return the run summary.
 
     An evaluator is evaluator(input, output, expected_output) -> number | bool | {"metric": number}.
+    The task may be async (an async def, or a function returning an awaitable): each call then runs in its own event loop.
     """
     ds_path = f"/v1/datasets/{quote(dataset, safe='')}"
     ds = _request("GET", ds_path)
@@ -420,7 +444,10 @@ def run_experiment(dataset: str, task, evaluators=(), name: str | None = None, m
         with span(f"experiment:{name}", input=item["input"],
                   metadata={"dataset": dataset, "run": name, "item_id": item["id"]}) as s:
             try:
-                out = s["output"] = task(item["input"])
+                out = task(item["input"])
+                if inspect.isawaitable(out):
+                    out = asyncio.run(_wait(out))  # worker threads have no running loop, so this is safe
+                s["output"] = out
             except Exception as e:
                 s["error"] = repr(e)
         scores = {}
@@ -441,6 +468,10 @@ def run_experiment(dataset: str, task, evaluators=(), name: str | None = None, m
         list(ex.map(one, ds["items"]))
     flush()  # cost and latency in the summary come from the traces
     return next(r for r in _request("GET", ds_path + "/runs") if r["id"] == run["id"])
+
+
+async def _wait(awaitable):
+    return await awaitable
 
 
 # ---------- built-in evaluators (the same scorers the server uses for experiments run from the UI) ----------

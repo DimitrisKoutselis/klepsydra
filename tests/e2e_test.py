@@ -12,14 +12,19 @@ from typing import TypedDict
 HOST = os.environ.get("KLEPSYDRA_HOST", "http://localhost:3000")
 
 
-def admin_new_project(name):
-    req = urllib.request.Request(HOST + "/admin/projects", data=json.dumps({"name": name}).encode(), method="POST",
+def admin(method, path, body=None):
+    req = urllib.request.Request(HOST + path, data=None if body is None else json.dumps(body).encode(), method=method,
                                  headers={"Authorization": "Bearer " + os.environ["KLEPSYDRA_ADMIN_TOKEN"],
                                           "Content-Type": "application/json"})
-    return json.load(urllib.request.urlopen(req))["api_key"]
+    return json.load(urllib.request.urlopen(req))
 
 
-os.environ["KLEPSYDRA_API_KEY"] = admin_new_project("e2e")
+def admin_new_project(name):
+    return admin("POST", "/admin/projects", {"name": name})["api_key"]
+
+
+PROJECT = admin("POST", "/admin/projects", {"name": "e2e"})
+os.environ["KLEPSYDRA_API_KEY"] = PROJECT["api_key"]
 
 import klepsydra  # noqa: E402
 from klepsydra import _request  # noqa: E402
@@ -182,6 +187,105 @@ if _request("GET", "/v1/llm")["configured"]:
         assert e.code == 400
 else:
     print("skipped server-side experiments: no LLM_BASE_URL on the server")
+
+# 8. cached input tokens are priced at the cached rate. gpt-5-mini: input 0.25, cached 0.025, output 2 per 1M.
+class CachedLLM(FakeLLM):
+    def _generate(self, messages, stop=None, run_manager=None, **kw):
+        msg = AIMessage(content="ok", usage_metadata={"input_tokens": 1000, "output_tokens": 500, "total_tokens": 1500,
+                                                      "input_token_details": {"cache_read": 800}},
+                        response_metadata={"model_name": "gpt-5-mini-2025-08-07"})
+        return ChatResult(generations=[ChatGeneration(message=msg)])
+
+
+with klepsydra.span("cached") as root:
+    CachedLLM().invoke("hi")
+klepsydra.flush()
+spans = _request("GET", f"/v1/traces/{root['trace_id']}")["spans"]
+gen = next(s for s in spans if s["kind"] == "generation")
+assert gen["cached_input_tokens"] == 800, gen
+assert abs(gen["cost"] - (200 * 0.25 + 800 * 0.025 + 500 * 2) / 1e6) < 1e-12, gen
+
+# 9. scores: from the SDK, replace by id, shown on the trace and in the list
+sid = klepsydra.score("thumbs_up", True, trace_id=root["trace_id"], comment="nice")
+klepsydra.score("thumbs_up", 0, trace_id=root["trace_id"], id=sid)  # the user changed their mind
+with klepsydra.span("scored-inside"):
+    inside = klepsydra.score("check", 0.5)
+got = _request("GET", f"/v1/traces/{root['trace_id']}")["scores"]
+assert [(x["name"], x["value"], x["source"]) for x in got] == [("thumbs_up", 0.0, "api")], got
+listed = {t["trace_id"]: t for t in _request("GET", "/v1/traces?limit=10")}
+assert listed[root["trace_id"]]["scores"] == {"thumbs_up": 0.0}, listed[root["trace_id"]]
+_request("DELETE", f"/v1/scores/{sid}")
+assert _request("GET", f"/v1/traces/{root['trace_id']}")["scores"] == []
+try:
+    _request("POST", "/v1/scores", {"trace_id": root["trace_id"], "name": "x", "value": "high"})
+    raise AssertionError("non-numeric score accepted")
+except klepsydra.KlepsydraError as e:
+    assert " 400 " in str(e), e
+
+# 10. OpenTelemetry traces over OTLP/HTTP JSON, GenAI conventions
+otlp = {"resourceSpans": [{"resource": {"attributes": [{"key": "service.name", "value": {"stringValue": "node-bot"}}]},
+        "scopeSpans": [{"spans": [
+            {"traceId": "0af7651916cd43dd8448eb211c80319c", "spanId": "b7ad6b7169203331", "name": "chat gpt-5-mini",
+             "startTimeUnixNano": "1700000000000000000", "endTimeUnixNano": "1700000002000000000",
+             "attributes": [{"key": "gen_ai.operation.name", "value": {"stringValue": "chat"}},
+                            {"key": "gen_ai.request.model", "value": {"stringValue": "gpt-5-mini"}},
+                            {"key": "gen_ai.usage.input_tokens", "value": {"intValue": "1000"}},
+                            {"key": "gen_ai.usage.output_tokens", "value": {"intValue": "500"}},
+                            {"key": "session.id", "value": {"stringValue": "otel-1"}}]}]}]}]}
+assert _request("POST", "/v1/traces", otlp) == {"ingested": 1}
+t = _request("GET", "/v1/traces/0af76519-16cd-43dd-8448-eb211c80319c")["spans"][0]
+assert (t["kind"], t["model"], t["session_id"], t["metadata"]["service"]) == ("generation", "gpt-5-mini", "otel-1", "node-bot"), t
+assert abs(t["cost"] - (1000 * 0.25 + 500 * 2) / 1e6) < 1e-12, t
+
+# 11. async tasks in run_experiment
+async def shout(q):
+    return (await llm.ainvoke(q)).content
+
+
+summary = klepsydra.run_experiment("capitals", shout, [exact], name="upper-async")
+assert summary["items"] == 3 and abs(summary["avg_scores"]["exact"] - 2 / 3) < 1e-9, summary
+
+# 12. recompute stored costs after a price change (a ClickHouse mutation: poll)
+import time  # noqa: E402
+
+_request("POST", "/v1/models", {"model": "gpt-5-mini", "input_per_mtok": 1, "output_per_mtok": 1})
+_request("POST", "/v1/models/recompute", {})
+for _ in range(40):
+    gen = next(s for s in _request("GET", f"/v1/traces/{root['trace_id']}")["spans"] if s["kind"] == "generation")
+    if abs(gen["cost"] - 1500 / 1e6) < 1e-12:
+        break
+    time.sleep(0.5)
+assert abs(gen["cost"] - 1500 / 1e6) < 1e-12, gen  # no cached rate on the new price: cached tokens at the input rate
+
+# 13. project settings, online judge (with the mock model) and retention
+pid = PROJECT["project_id"]
+settings = admin("PUT", f"/admin/projects/{pid}", {"retention_days": 3650, "judge_sample_rate": 1, "judge_model": "mock-model"})
+assert (settings["retention_days"], settings["judge_sample_rate"]) == (3650, 1), settings
+if _request("GET", "/v1/llm")["configured"]:
+    with klepsydra.span("judged", input="paris") as judged:
+        judged["output"] = "THE ANSWER IS PARIS"
+    klepsydra.flush()
+    for _ in range(40):
+        got = _request("GET", f"/v1/traces/{judged['trace_id']}")["scores"]
+        if got:
+            break
+        time.sleep(0.5)
+    assert [(x["name"], x["source"]) for x in got] == [("llm_judge", "judge")], got
+admin("PUT", f"/admin/projects/{pid}", {"retention_days": None, "judge_sample_rate": 0})
+
+# 14. API keys: listed by prefix, and a revoked key stops working at once
+keys = admin("GET", f"/admin/projects/{pid}/keys")
+assert len(keys) == 1 and os.environ["KLEPSYDRA_API_KEY"].startswith(keys[0]["prefix"]), keys
+spare = admin("POST", f"/admin/projects/{pid}/keys")["api_key"]
+spare_req = urllib.request.Request(HOST + "/v1/prompts", headers={"Authorization": "Bearer " + spare})
+urllib.request.urlopen(spare_req)  # works, and is now cached
+spare_id = next(k["id"] for k in admin("GET", f"/admin/projects/{pid}/keys") if spare.startswith(k["prefix"]))
+admin("DELETE", f"/admin/projects/{pid}/keys/{spare_id}")
+try:
+    urllib.request.urlopen(spare_req)
+    raise AssertionError("revoked key accepted")
+except urllib.error.HTTPError as e:
+    assert e.code == 401
 
 # 5. tenant isolation: a second project sees none of it
 other = admin_new_project("other")

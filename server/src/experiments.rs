@@ -60,6 +60,7 @@ pub struct Reply {
     text: String,
     model: String,
     input_tokens: Option<u32>,
+    cached_input_tokens: Option<u32>,
     output_tokens: Option<u32>,
 }
 
@@ -88,6 +89,7 @@ async fn chat(st: &AppState, llm: &Llm, model: &str, messages: &Value) -> Result
         text,
         model: body["model"].as_str().unwrap_or(model).to_string(),
         input_tokens: tok("prompt_tokens"),
+        cached_input_tokens: body["usage"]["prompt_tokens_details"]["cached_tokens"].as_u64().map(|n| n as u32),
         output_tokens: tok("completion_tokens"),
     })
 }
@@ -211,6 +213,45 @@ pub async fn judge_one(_: Project, State(st): State<AppState>, Json(b): Json<Jud
     Ok(Json(json!({ "score": score, "reason": reason })))
 }
 
+/// Online evaluation: the judge grades a sample of the project's finished traces (projects.judge_sample_rate), in the
+/// background, as each root span arrives. The score is named llm_judge, its comment is the judge's reason.
+/// shortcut: the judge's own model call is not traced, so its cost shows nowhere; add it as a span if that matters.
+pub(crate) async fn judge_live(st: &AppState, p: Uuid, spans: &[ch::SpanIn]) {
+    let Some(llm) = st.llm.clone() else { return };
+    // finished roots with an output, not experiment items (those are scored by their run)
+    let roots: Vec<&ch::SpanIn> = spans.iter().filter(|s| s.parent_id.is_none() && s.end_time.is_some() && s.output.is_some()
+        && !s.name.starts_with("experiment:") && !s.metadata.as_ref().is_some_and(|m| m.get("run_id").is_some())).collect();
+    if roots.is_empty() {
+        return;
+    }
+    let settings: Option<(f64, Option<String>, Option<String>)> = match sqlx::query_as(
+        "select judge_sample_rate, judge_criteria, judge_model from projects where id = $1 and judge_sample_rate > 0",
+    ).bind(p).fetch_optional(&st.db).await {
+        Ok(s) => s,
+        Err(e) => return eprintln!("online judge: {e}"),
+    };
+    let Some((rate, criteria, model)) = settings else { return };
+    let Ok(model) = pick_model(&llm, model) else { return eprintln!("online judge: no model (set one on the project or LLM_DEFAULT_MODEL)") };
+    let criteria = criteria.filter(|c| !c.trim().is_empty()).unwrap_or_else(|| DEFAULT_CRITERIA.into());
+    for r in roots {
+        // Sampled by trace id, so a root sent twice is judged at most once (and its score keeps the same id).
+        if (r.trace_id.as_u128() % 1_000_000) as f64 >= rate * 1_000_000.0 {
+            continue;
+        }
+        let (st, llm, model, criteria) = (st.clone(), llm.clone(), model.clone(), criteria.clone());
+        let (trace, input, output) = (r.trace_id, r.input.clone().unwrap_or(Value::Null), as_text(r.output.as_ref().unwrap()));
+        tokio::spawn(async move {
+            match judge(&st, &llm, &model, &criteria, &input, &output, None).await {
+                // the trace id doubles as the score id: one online judge score per trace
+                Ok((score, reason, ..)) => if let Err(e) = crate::scores::store(&st, p, trace, trace, None, "llm_judge", score, &reason, "judge").await {
+                    eprintln!("online judge: cannot store the score: {}", e.1);
+                },
+                Err(e) => eprintln!("online judge, trace {trace}: {e}"),
+            }
+        });
+    }
+}
+
 #[derive(Deserialize)]
 pub struct NewExperiment {
     name: Option<String>,
@@ -324,7 +365,7 @@ async fn run_item(st: &AppState, llm: &Llm, plan: &Plan, item: Uuid, input: Valu
                         model: Some(r.model), input: Some(messages), output: Some(json!(r.text)),
                         metadata: Some(json!({ "klepsydra_prompt": plan.prompt })),
                         start_time: t0, end_time: Some(Utc::now()),
-                        input_tokens: r.input_tokens, output_tokens: r.output_tokens, ..Default::default()
+                        input_tokens: r.input_tokens, cached_input_tokens: r.cached_input_tokens, output_tokens: r.output_tokens, ..Default::default()
                     });
                     output = Some(r.text);
                 }
@@ -347,7 +388,7 @@ async fn run_item(st: &AppState, llm: &Llm, plan: &Plan, item: Uuid, input: Valu
                                 model: Some(r.model), input: Some(messages), output: Some(json!({ "score": score, "reason": reason })),
                                 metadata: Some(json!({ "klepsydra_capture": false })),
                                 start_time: t0, end_time: Some(Utc::now()),
-                                input_tokens: r.input_tokens, output_tokens: r.output_tokens, ..Default::default()
+                                input_tokens: r.input_tokens, cached_input_tokens: r.cached_input_tokens, output_tokens: r.output_tokens, ..Default::default()
                             });
                         }
                         Err(e) => error = Some(format!("judge: {e}")),
