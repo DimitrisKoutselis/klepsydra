@@ -23,7 +23,7 @@ curl -L -o .env https://raw.githubusercontent.com/DimitrisKoutselis/klepsydra/ma
 docker compose up -d          # UI and API on http://localhost:3000
 ```
 
-Pin a version with `KLEPSYDRA_IMAGE=dimitriskoytselis/klepsydra:0.1.1` in `.env`. From a clone of this repository,
+Pin a version with `KLEPSYDRA_IMAGE=dimitriskoytselis/klepsydra:0.2.0` in `.env`. From a clone of this repository,
 `docker compose up -d --build` builds the checkout instead of pulling.
 
 Sign in as the admin, open **Admin**, create a project (one tenant) and copy its API key: it is shown once and
@@ -348,6 +348,8 @@ version differ. PyPI never accepts the same version twice.
 - API keys cannot be revoked yet (the server caches them in memory).
 - A password an admin sets (for a new user or as a reset) is temporary: at the next sign-in the user must choose a new one before anything else works. Apart from that, users change their password only through "Create one or reset it", which needs SMTP.
 - Transfers run inside the request. A very large one is limited by the proxy's timeout, so for those use export, then import.
+- Live updates (`/v1/live`) reach only browsers connected to the replica that received the data; with several server replicas, pages miss the others' writes.
+- Paged lists show page 1 live; deep pages use `OFFSET`, so page 50,000 of traces is slower than page 1.
 - Docker logs over GELF go to one project, the one in `KLEPSYDRA_GELF_PROJECT`.
 - Dashboard diagrams read traces and logs; experiment scores are not a source yet. A change an admin makes to a role
   dashboard does not reach users who already have their own copy.
