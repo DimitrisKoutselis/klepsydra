@@ -204,6 +204,7 @@ pub(crate) async fn store_spans(st: &AppState, p: Uuid, spans: &[SpanIn]) -> Res
         body.push('\n');
     }
     st.ch.send(body, Some("INSERT INTO spans FORMAT JSONEachRow"), &[], true).await?;
+    st.live(p, "traces", None);
     // Best effort: a failed capture must not lose the spans, which are already stored.
     if let Err(e) = capture_system_prompts(st, p, spans).await {
         eprintln!("prompt capture failed: {}", e.1);

@@ -7,6 +7,7 @@ mod ch;
 mod dashboards;
 mod experiments;
 mod gelf;
+mod live;
 mod logs;
 mod modules;
 mod transfer;
@@ -40,6 +41,8 @@ pub struct AppState {
     keys: Arc<RwLock<HashMap<String, Uuid>>>,
     // the model for server-side experiments and the LLM judge; None when not configured
     llm: Option<Arc<experiments::Llm>>,
+    // "something changed in project X": fans out to every open UI through /v1/live
+    events: tokio::sync::broadcast::Sender<live::Change>,
 }
 
 #[tokio::main]
@@ -58,7 +61,7 @@ async fn main() {
     let llm = experiments::Llm::from_env().map(Arc::new);
     eprintln!("modules: {}", modules::M.list().join(", "));
     eprintln!("experiment model: {}", if llm.is_some() { "configured" } else { "off (set LLM_BASE_URL or AZURE_OPENAI_ENDPOINT)" });
-    let st = AppState { db, ch, http, auth, admin_hash, keys: Default::default(), llm };
+    let st = AppState { db, ch, http, auth, admin_hash, keys: Default::default(), llm, events: tokio::sync::broadcast::channel(1024).0 };
 
     if modules::M.on("logs") {
         gelf::start(st.clone()).await;
@@ -84,7 +87,7 @@ async fn main() {
         .route("/admin/users", get(auth::list_users).post(auth::create_user))
         .route("/admin/users/{id}", put(auth::update_user).delete(auth::delete_user));
     if m.on("ui") {
-        app = app.route("/", get(|| async { Html(include_str!("../ui/index.html")) }));
+        app = app.route("/", get(|| async { Html(include_str!("../ui/index.html")) })).route("/v1/live", get(live::stream));
     }
     if m.spans() {
         app = app.route("/v1/ingest", post(ch::ingest)).route("/v1/models", get(list_models).post(set_model_price));
@@ -137,7 +140,7 @@ async fn main() {
     let listener = tokio::net::TcpListener::bind(&addr).await.expect("cannot bind");
     eprintln!("klepsydra listening on {addr}");
     axum::serve(listener, app)
-        .with_graceful_shutdown(async { tokio::signal::ctrl_c().await.ok(); })
+        .with_graceful_shutdown(async { tokio::signal::ctrl_c().await.ok(); live::stop(); })
         .await
         .unwrap();
 }
@@ -360,13 +363,17 @@ async fn list_datasets(Project(p): Project, State(st): State<AppState>) -> R {
     Ok(Json(v))
 }
 
-async fn get_dataset(Project(p): Project, State(st): State<AppState>, Path(name): Path<String>) -> R {
+/// The dataset with `item_count` and its items, oldest first. `limit`/`offset` page the items (the UI); without
+/// `limit` every item comes back, which the SDK's run_experiment relies on.
+async fn get_dataset(Project(p): Project, State(st): State<AppState>, Path(name): Path<String>, Query(q): Query<Page>) -> R {
     let v = sqlx::query_scalar(
-        r#"select to_jsonb(d) - 'project_id' || jsonb_build_object('items', coalesce(
-                 (select jsonb_agg(to_jsonb(i) - 'dataset_id' order by i.created_at) from dataset_items i where i.dataset_id = d.id), '[]'))
+        r#"select to_jsonb(d) - 'project_id' || jsonb_build_object(
+                 'item_count', (select count(*) from dataset_items i where i.dataset_id = d.id),
+                 'items', coalesce((select jsonb_agg(to_jsonb(i) - 'dataset_id' order by i.created_at, i.id) from (
+                     select * from dataset_items i where i.dataset_id = d.id order by i.created_at, i.id limit $3 offset $4) i), '[]'))
            from datasets d where project_id = $1 and name = $2"#,
     )
-    .bind(p).bind(&name).fetch_one(&st.db).await?;
+    .bind(p).bind(&name).bind(q.limit.map(|l| l.clamp(1, 500))).bind(q.offset()).fetch_one(&st.db).await?;
     Ok(Json(v))
 }
 
@@ -383,6 +390,7 @@ async fn add_dataset_items(Project(p): Project, State(st): State<AppState>, Path
     if n == 0 && !items.is_empty() {
         return Err(ApiError(StatusCode::NOT_FOUND, "dataset not found".into()));
     }
+    st.live(p, "dataset", None);
     Ok(Json(json!({ "added": n })))
 }
 
@@ -399,6 +407,7 @@ async fn create_run(Project(p): Project, State(st): State<AppState>, Path(ds): P
     )
     .bind(p).bind(&ds).bind(&b.name).bind(&b.metadata)
     .fetch_one(&st.db).await?;
+    st.live(p, "run", None);
     Ok(Json(v))
 }
 
@@ -505,6 +514,7 @@ async fn add_run_item(Project(p): Project, State(st): State<AppState>, Path(id):
     if n == 0 {
         return Err(ApiError(StatusCode::NOT_FOUND, "run or dataset item not found".into()));
     }
+    st.live(p, "run", Some(id));
     Ok(Json(json!({ "ok": true })))
 }
 

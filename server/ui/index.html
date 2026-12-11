@@ -125,6 +125,8 @@
   .k-tool { --c: var(--green); } .k-retriever { --c: var(--amber); } .k-span { --c: var(--soft); } .k-error { --c: var(--red); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex: none; display: inline-block; }
   .dot.err { background: var(--red); }
+  .live { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+  .live[data-on=false] .dot { background: var(--amber); }
   .status { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; }
   .status.err { color: var(--red); }
 
@@ -153,6 +155,8 @@
   td.clip { max-width: 0; width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); font: 12.5px var(--mono); }
   td.id { font: 12.5px var(--mono); color: var(--soft); white-space: nowrap; }
   .more { display: flex; justify-content: center; padding: 12px; border-top: 1px solid var(--seam); }
+  .pager { align-items: center; gap: 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .pager [aria-disabled=true] { opacity: .45; pointer-events: none; }
 
   /* ---------- empty / loading / callouts ---------- */
   .empty { padding: 36px 24px; text-align: center; color: var(--muted); }
@@ -262,6 +266,16 @@
   .chip { display: inline-flex; gap: 6px; align-items: center; height: 26px; padding: 0 10px; border: 1px solid var(--seam-2); border-radius: 13px; color: var(--soft); font-size: 12.5px; }
   .chip:hover { background: var(--elev); text-decoration: none; }
   .chip[aria-current=true] { background: var(--elev); color: var(--text); border-color: var(--blue); }
+  .progress { margin-bottom: 16px; padding: 14px 16px; display: grid; gap: 10px; }
+  .progress-head { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; font-size: 13px; color: var(--soft); }
+  .progress-pct { font: 600 22px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
+  .progress-head .end { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .progress-track { position: relative; height: 10px; border-radius: 5px; background: var(--seam); overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 5px; background-color: var(--blue); transition: width .8s var(--ease);
+    background-image: linear-gradient(45deg, rgba(255, 255, 255, .18) 25%, transparent 25%, transparent 50%, rgba(255, 255, 255, .18) 50%, rgba(255, 255, 255, .18) 75%, transparent 75%);
+    background-size: 20px 20px; animation: stripes 1s linear infinite; }
+  @keyframes stripes { to { background-position: 20px 0; } }
+  @media (prefers-reduced-motion: reduce) { .progress-fill { animation: none; transition: none; } }
 
   /* ---------- admin ---------- */
   .user-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
@@ -416,6 +430,7 @@
       <a href="#admin" data-tab="admin" hidden><svg class="i"><use href="#i-admin"/></svg>Admin</a>
     </nav>
     <div class="rail-foot">
+      <div class="live" id="live" role="status" hidden><span class="dot"></span><span class="live-t"></span></div>
       <div class="who"><span class="avatar" id="avatar"></span><div class="who-text"><div class="who-email" id="email"></div><div class="who-role" id="role"></div></div></div>
       <button class="btn ghost sm" id="logout" aria-label="Sign out"><svg class="i"><use href="#i-out"/></svg><span class="lbl">Sign out</span></button>
     </div>
@@ -510,6 +525,18 @@ const listLink = (view, q, patch = {}) => {
   const s = { ...q, ...patch };
   return '#' + view + LIST_KEYS.filter(k => s[k]).map(k => `&${k}=${encodeURIComponent(s[k])}`).join('');
 };
+// Paging: 20 rows a page, `page` in the hash. Lists ask the server for PAGE + 1 rows: the extra row says a next page
+// exists without counting millions of rows. listLink drops `page`, so a new filter or sort starts at page 1.
+const PAGE = 20;
+const pageOf = (q) => Math.max(1, parseInt(q.page, 10) || 1);
+const pageApi = (q) => ({ limit: PAGE + 1, offset: (pageOf(q) - 1) * PAGE });
+function pager(q, rows, link, total = null) {
+  const page = pageOf(q), next = total == null ? rows.length > PAGE : page * PAGE < total;
+  if (page === 1 && !next) return '';
+  const btn = (n, label, on) => on ? `<a class="btn sm" href="${link}&page=${n}">${label}</a>` : `<span class="btn sm" aria-disabled="true">${label}</span>`;
+  const of = total == null ? '' : ` of ${Math.max(1, Math.ceil(total / PAGE))}`;
+  return `<nav class="more pager" aria-label="Pages">${btn(page - 1, '‹ Previous', page > 1)}<span class="muted">Page ${page}${of}</span>${btn(page + 1, 'Next ›', next)}</nav>`;
+}
 function listApi(q) {
   const p = {};
   if (q.q) p.q = q.q;
@@ -736,6 +763,25 @@ const kpi = (label, value, sub = '', frac = null, extra = '') => `<div class="kp
   sub ? `<div class="kpi-s">${sub}</div>` : ''}${extra}</div>`;
 const pct = (xs, p) => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
 const failing = (i) => i.output == null || Object.values(i.scores).some(s => s < 0.5);
+const fmtDur = (s) => s < 60 ? Math.round(s) + 's' : Math.floor(s / 60) + 'm ' + String(Math.round(s % 60)).padStart(2, '0') + 's';
+// In a run list: "running 12/50" instead of a bare "running" tag.
+const runTag = (r) => r.metadata?.status === 'running' ? ` <span class="tag k-retriever">running${r.metadata.total ? ` ${r.items}/${r.metadata.total}` : ''}</span>` : '';
+let progressShown = {}; // run id -> last percent drawn, so the bar animates from there after a re-render
+let watchedRun = null;
+let pollTimer = null; // one refresh timer at a time, however often the page re-renders // the run this tab saw running, to say when it finishes
+
+/* The big bar on a running run: percent, items, failures, elapsed and an estimate of the time left. */
+function progressPanel(run, done, failed) {
+  const m = run.metadata, total = m.total || 0, frac = total ? Math.min(1, done / total) : 0;
+  const elapsed = Math.max(0, (Date.now() - new Date(run.created_at)) / 1000);
+  const left = done && total > done ? (elapsed / done) * (total - done) : null;
+  return `<section class="panel progress" role="progressbar" aria-label="Experiment progress" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}">
+    <div class="progress-head"><span class="progress-pct">${Math.floor(frac * 100)}%</span>
+      <span>${done} of ${total} items${failed ? ` · <span class="neg">${failed} failed</span>` : ''}</span>
+      <span class="end">${fmtDur(elapsed)} elapsed${left != null ? ` · about ${fmtDur(left)} left` : done ? '' : ' · waiting for the first item'}</span></div>
+    <div class="progress-track"><div class="progress-fill" id="pfill" data-to="${frac * 100}" style="width:${progressShown[run.id] ?? 0}%"></div></div>
+  </section>`;
+}
 
 async function runView(q) {
   const run = await api('/v1/runs/' + q.run);
@@ -778,7 +824,7 @@ async function runView(q) {
     actions: others.length ? `<label class="field" style="min-width:240px"><span>Compare with</span><select id="cmp"><option value="">No baseline</option>${
       others.map(r => `<option value="${r.id}" ${r.id === q.compare ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></label>` : '',
   }) + (m.criteria ? `<div class="sub" style="margin:-8px 0 14px">Judge (<span class="mono">${esc(m.judge_model)}</span>): ${esc(m.criteria)}</div>` : '')
-    + `<div class="kpis">${kpis}</div>
+    + (running ? progressPanel(run, done, failed) : '') + `<div class="kpis">${kpis}</div>
     <section class="panel"><div class="panel-head"><h2>Items</h2><div class="end chips">${chip('all', 'All', run.items.length)}${chip('fail', 'Failing', run.items.filter(failing).length)}${
       chip('pass', 'Passing', run.items.filter(i => !failing(i)).length)}${base ? chip('changed', 'Changed', run.items.filter(changed).length) : ''}</div></div>${table({
       rows, href: r => r.trace_id ? 'trace=' + r.trace_id : '',
@@ -799,7 +845,19 @@ async function runView(q) {
       ],
     })}</section>`);
   if ($('#cmp')) $('#cmp').onchange = (e) => { location.hash = '#experiments&run=' + run.id + (e.target.value ? '&compare=' + e.target.value : ''); };
-  if (running) { const at = location.hash; setTimeout(() => { if (location.hash === at) route(); }, 2000); }
+  const fill = $('#pfill');
+  if (fill) { fill.offsetWidth; fill.style.width = (progressShown[run.id] = +fill.dataset.to) + '%'; } // reflow first, so the width change animates
+  document.title = (running ? `${m.total ? Math.floor(done / m.total * 100) : 0}% · ` : '') + run.name + ' · Klepsydra';
+  if (running) {
+    watchedRun = run.id;
+    // Re-render in place, not via route(): no "Loading…" flash and the scroll position stays. With live updates on,
+    // each finished item re-renders the page and this slow tick only keeps the elapsed time moving.
+    const at = location.hash; clearTimeout(pollTimer);
+    pollTimer = setTimeout(() => { if (location.hash === at) runView(q).catch(() => route()); }, liveOn ? 5000 : 2000);
+  } else if (watchedRun === run.id) {
+    watchedRun = null; delete progressShown[run.id];
+    toast(`Run finished: ${done} item${done === 1 ? '' : 's'}${m.errors || failed ? `, ${m.errors || failed} failed` : ''}`, !!(m.errors || failed));
+  }
 }
 
 /* ---------------- views ---------------- */
@@ -1350,10 +1408,9 @@ const views = {
   dash: (q) => dashView(q),
 
   async traces(q) {
-    const n = Math.min(+q.n || 50, 500);
-    const qs = new URLSearchParams({ limit: n, ...listApi(q) });
+    const qs = new URLSearchParams({ ...pageApi(q), ...listApi(q) });
     if (q.session) qs.set('session_id', q.session);
-    const rows = await api('/v1/traces?' + qs);
+    const all = await api('/v1/traces?' + qs), rows = all.slice(0, PAGE);
     const visited = new Set(JSON.parse(localStorage.getItem('klepsydra_seen') || '[]'));
     const title = q.session ? `Session <span class="mono" style="font-size:18px">${esc(q.session)}</span>` : 'Traces';
     const crumbs = q.session ? [['Sessions', '#sessions']] : [];
@@ -1379,7 +1436,7 @@ const views = {
       empty: filtered ? noMatch('traces', q, 'traces') : onboarding(),
       sort: { by: q.sort || 'start_time', dir: q.dir === 'asc' ? 'asc' : 'desc', link: (sort, dir) => listLink('traces', q, { sort, dir }) },
     });
-    const more = rows.length >= n && n < 500 ? `<div class="more"><a class="btn sm" href="${listLink('traces', q)}&n=${n + 50}">Show 50 more</a></div>` : '';
+    const more = pager(q, all, listLink('traces', q));
     const bar = filterBar('traces', q, { fields: ['q', 'status', 'since', 'minlat', 'mincost'], placeholder: 'Search name, input, output, user…', cols, hidden });
     render(head + `<section class="panel">${bar}${t}${more}</section>`);
     wireFilters('traces', q, cols);
@@ -1387,13 +1444,12 @@ const views = {
   },
 
   async logs(q) {
-    const n = Math.min(+q.n || 100, 1000);
-    const p = new URLSearchParams({ limit: n });
+    const p = new URLSearchParams(pageApi(q));
     for (const k of ['q', 'level', 'service']) if (q[k]) p.set(k, q[k]);
     if (q.trace_id) p.set('trace_id', q.trace_id);
     if (q.since) p.set('hours', q.since);
-    const { logs, services } = await api('/v1/logs?' + p);
-    const link = (patch) => '#logs' + Object.entries({ ...q, ...patch }).filter(([k, v]) => v && k !== 'logs').map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('');
+    const { logs: all, services } = await api('/v1/logs?' + p), logs = all.slice(0, PAGE);
+    const link = (patch) => '#logs' + Object.entries({ ...q, page: '', ...patch }).filter(([k, v]) => v && k !== 'logs').map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('');
     const LVL = { trace: 'muted', debug: 'muted', info: 'blue', warn: 'amber', error: 'red', fatal: 'red' };
     const sel = (id, opts) => `<select id="${id}" aria-label="${id}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${(q[id] || '') === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
     const bar = `<div class="filters form-row">
@@ -1410,12 +1466,12 @@ const views = {
       { h: 'Attributes', cls: 'clip', v: l => l.attributes ? `<span title="${esc(JSON.stringify(l.attributes, null, 1))}">${preview(l.attributes)}</span>` : DASH },
       { h: 'Trace', cls: 'id', v: l => l.trace_id ? `<a href="#trace=${esc(l.trace_id)}">${esc(l.trace_id.slice(0, 8))}</a>` : DASH },
     ] });
-    const more = logs.length >= n && n < 1000 ? `<div class="more"><a class="btn sm" href="${link({ n: n + 100 })}">Show 100 more</a></div>` : '';
+    const more = pager(q, all, link({}));
     render(pageHead('Logs', { actions: `<button class="btn" id="refresh">${icon('refresh')}Refresh</button>` }) + `<section class="panel">${bar}${t}${more}</section>`);
     $('#refresh').onclick = () => route();
-    for (const id of ['level', 'service', 'since']) $('#' + id).onchange = (e) => { location.hash = link({ [id]: e.target.value, n: '' }); };
+    for (const id of ['level', 'service', 'since']) $('#' + id).onchange = (e) => { location.hash = link({ [id]: e.target.value }); };
     let timer;
-    $('#q').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { refocus = 'q'; location.hash = link({ q: e.target.value, n: '' }); }, 300); };
+    $('#q').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { refocus = 'q'; location.hash = link({ q: e.target.value }); }, 300); };
   },
 
   async trace(q) {
@@ -1508,7 +1564,7 @@ const views = {
   },
 
   async sessions(q) {
-    const rows = await api('/v1/sessions?' + new URLSearchParams({ limit: 200, ...listApi(q) }));
+    const all = await api('/v1/sessions?' + new URLSearchParams({ ...pageApi(q), ...listApi(q) })), rows = all.slice(0, PAGE);
     const cols = [
       { h: 'Session', sort: 'session', cls: 'id', v: r => `<a class="primary-link mono" href="#traces&session=${encodeURIComponent(r.session_id)}">${esc(r.session_id)}</a>` },
       { h: 'Traces', key: 'traces', sort: 'traces', cls: 'num', v: r => r.traces },
@@ -1525,7 +1581,7 @@ const views = {
       rows, cols, hide: hidden, href: has('traces') ? r => 'traces&session=' + encodeURIComponent(r.session_id) : null,
       sort: { by: q.sort || 'last', dir: q.dir === 'asc' ? 'asc' : 'desc', link: (sort, dir) => listLink('sessions', q, { sort, dir }) },
       empty: filtered ? noMatch('sessions', q, 'sessions') : '<h3>No sessions yet</h3><p>Pass a LangGraph <span class="mono">thread_id</span>, or wrap calls in <span class="mono">klepsydra.session("…")</span>, to group traces here.</p>',
-    })}</section>`);
+    })}${pager(q, all, listLink('sessions', q))}</section>`);
     wireFilters('sessions', q, cols);
   },
 
@@ -1573,7 +1629,7 @@ const views = {
     if (q.dataset) {
       const name = encodeURIComponent(q.dataset);
       const exp = has('experiments');
-      const [ds, runs, llm, prompts] = await Promise.all([api('/v1/datasets/' + name), exp ? api('/v1/datasets/' + name + '/runs') : [], exp ? api('/v1/llm') : {}, exp && has('prompts') ? api('/v1/prompts') : []]);
+      const [ds, runs, llm, prompts] = await Promise.all([api('/v1/datasets/' + name + '?' + new URLSearchParams({ limit: PAGE, offset: (pageOf(q) - 1) * PAGE })), exp ? api('/v1/datasets/' + name + '/runs') : [], exp ? api('/v1/llm') : {}, exp && has('prompts') ? api('/v1/prompts') : []]);
       const keys = [...new Set(runs.flatMap(r => Object.keys(r.avg_scores)))];
       const runPanel = !llm.configured
         ? `<div class="panel-body"><p class="muted" style="margin:0">To run experiments from here, give the server a model: set <span class="mono">LLM_BASE_URL</span> (any OpenAI-compatible API) or <span class="mono">AZURE_OPENAI_ENDPOINT</span> in docker-compose. From code, <span class="mono">klepsydra.run_experiment("${esc(ds.name)}", task, [klepsydra.exact_match])</span> works without one.</p></div>`
@@ -1593,15 +1649,15 @@ const views = {
               <label class="field"><span>Judge criteria</span><textarea name="criteria" placeholder="Default: is the output correct and does it fully answer the input, compared with the expected output when given."></textarea></label>
               <label class="field" style="max-width:320px"><span>Judge model</span><input name="judge_model" placeholder="Same as the model above"></label>
             </div>
-            <div><button class="btn primary">Run on ${ds.items.length} item${ds.items.length === 1 ? '' : 's'}</button></div>
+            <div><button class="btn primary">Run on ${ds.item_count} item${ds.item_count === 1 ? '' : 's'}</button></div>
           </form>`;
-      render(pageHead(esc(ds.name), { crumbs: [['Datasets', '#datasets']], sub: esc(ds.description || `${ds.items.length} items`) }) + `
+      render(pageHead(esc(ds.name), { crumbs: [['Datasets', '#datasets']], sub: esc(ds.description || `${ds.item_count} items`) }) + `
         ${exp ? `<section class="panel"><div class="panel-head"><h2>Run an experiment</h2></div>${runPanel}</section>
         <section class="panel"><div class="panel-head"><h2>Experiment runs</h2><span class="end muted" style="font-size:12px">Mean score per evaluator</span></div>${table({
           rows: runs, href: r => 'experiments&run=' + r.id,
           empty: `<h3>No runs yet</h3><p>Run one above, or from code with <span class="mono">klepsydra.run_experiment("${esc(ds.name)}", task, evaluators)</span>.</p>`,
           cols: [
-            { h: 'Run', v: r => `<a class="primary-link" href="#experiments&run=${r.id}">${esc(r.name)}</a>${r.metadata?.status === 'running' ? ' <span class="tag k-retriever">running</span>' : ''}` },
+            { h: 'Run', v: r => `<a class="primary-link" href="#experiments&run=${r.id}">${esc(r.name)}</a>${runTag(r)}` },
             ...keys.map(k => ({ h: esc(k), cls: 'num', v: r => r.avg_scores[k] == null ? DASH : r.avg_scores[k].toFixed(3) })),
             { h: 'Items', cls: 'num', v: r => r.items },
             { h: 'Cost', cls: 'num', v: r => costOf(r.cost, r.input_tokens || r.output_tokens) },
@@ -1609,11 +1665,11 @@ const views = {
             { h: 'Created', cls: 'num', v: r => fmtWhen(r.created_at) },
           ],
         })}</section>` : ''}
-        <section class="panel"><div class="panel-head"><h2>Items</h2><span class="muted" style="font-size:12px">${ds.items.length}</span>
+        <section class="panel"><div class="panel-head"><h2>Items</h2><span class="muted" style="font-size:12px">${ds.item_count}</span>
           <form class="end form-row" id="addItems"><input type="file" name="file" accept=".csv,.json,.jsonl" required aria-label="CSV, JSON or JSONL file"><button class="btn sm">${icon('plus')}Add from file</button></form></div>${table({
           rows: ds.items, empty: '<h3>No items</h3><p>Add a CSV, JSON or JSONL file above.</p>',
           cols: [{ h: 'Input', cls: 'clip', v: r => preview(r.input) }, { h: 'Expected output', cls: 'clip', v: r => preview(r.expected_output) }, { h: 'Added', cls: 'num', v: r => fmtWhen(r.created_at) }],
-        })}</section>`);
+        })}${pager(q, ds.items, '#datasets&dataset=' + name, ds.item_count)}</section>`);
       $('#addItems').onsubmit = async (ev) => {
         ev.preventDefault();
         try { const n = await uploadItems(q.dataset, ev.target.file.files[0]); toast(`Added ${n} item${n === 1 ? '' : 's'}`); route(); } catch (e) { toast(e.message, true); }
@@ -1715,7 +1771,7 @@ const views = {
       <section class="panel"><div class="panel-head"><h2>Runs</h2><span class="end muted" style="font-size:12px">Mean score per scorer, 0 to 1</span></div>${table({
         rows: runs, href: r => 'experiments&run=' + r.id, empty: '<h3>No runs for this dataset</h3>',
         cols: [
-          { h: 'Run', cls: 'run-cell', v: r => `<a class="primary-link" href="#experiments&run=${r.id}">${esc(r.name)}</a>${r.metadata?.status === 'running' ? ' <span class="tag k-retriever">running</span>' : ''}
+          { h: 'Run', cls: 'run-cell', v: r => `<a class="primary-link" href="#experiments&run=${r.id}">${esc(r.name)}</a>${runTag(r)}
               <div class="run-meta">${[ds ? '' : esc(r.dataset), r.metadata?.prompt ? `${esc(r.metadata.prompt)} v${r.metadata.version} · ${esc(r.metadata.model)}` : 'from code'].filter(Boolean).join(' · ')}</div>` },
           ...keys.map(k => ({ h: scorerName(k), cls: 'score-cell', v: r => scoreBar(r.avg_scores[k]) })),
           { h: 'Items', cls: 'num', v: r => `${r.items}${r.failed ? `<div class="neg small">${r.failed} failed</div>` : ''}` },
@@ -1737,6 +1793,8 @@ const views = {
       })}</section>`
       : `<section class="panel"><div class="empty"><h3>No experiments yet</h3><p>Open a dataset and use <b>Run an experiment</b>, or score your app from code with <span class="mono">klepsydra.run_experiment(dataset, task, [klepsydra.exact_match, klepsydra.llm_judge()])</span>.</p></div></section>`));
     $('#dsFilter').onchange = (e) => { location.hash = 'experiments' + (e.target.value ? '&ds=' + encodeURIComponent(e.target.value) : ''); };
+    // Polling only without live updates, which already re-render this page as runs progress.
+    if (!liveOn && all.some(r => r.metadata?.status === 'running')) { const at = location.hash; clearTimeout(pollTimer); pollTimer = setTimeout(() => { if (location.hash === at) views.experiments(q).catch(() => route()); }, 3000); }
   },
 
   async transfer() {
@@ -2002,7 +2060,71 @@ async function loadMe() {
   for (const mod of ['traces', 'sessions', 'logs', 'prompts', 'datasets', 'experiments']) document.body.classList.toggle('no-' + mod, !has(mod));
 }
 
+/* ---------- live updates ----------
+   /v1/live streams "this kind of data changed" notices (SSE) for the selected project. Read with fetch, because
+   EventSource cannot send the project header. A notice re-renders the open page in place, at most every 2 s. */
+let liveCtl = null, liveOn = false, liveView = null, nav = 0;
+const live = { pending: false, busy: false, last: 0, timer: null };
+function liveState(on) {
+  liveOn = on;
+  const el = $('#live'); el.hidden = false; el.dataset.on = on;
+  $('.live-t', el).textContent = on ? 'Live' : 'Reconnecting…';
+  el.title = on ? 'Pages update as new data arrives' : 'Live updates paused: reconnecting';
+}
+async function liveConnect() {
+  liveCtl?.abort();
+  const ctl = liveCtl = new AbortController();
+  while (!ctl.signal.aborted) {
+    try {
+      const res = await fetch('/v1/live', { headers: { 'X-Klepsydra-Project': localStorage.getItem('klepsydra_project') || '' }, signal: ctl.signal });
+      if (res.status === 401 || res.status === 403) return liveState(false); // signed out or no access: stop
+      if (!res.ok) throw new Error('live ' + res.status);
+      liveState(true);
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = '';
+      for (let r; !(r = await reader.read()).done;) {
+        buf += r.value;
+        for (let i; (i = buf.indexOf('\n\n')) >= 0; buf = buf.slice(i + 2)) {
+          const data = buf.slice(0, i).split('\n').filter(l => l.startsWith('data:')).map(l => l.slice(5).trim()).join('');
+          if (data) try { onLive(JSON.parse(data)); } catch {}
+        }
+      }
+    } catch { if (ctl.signal.aborted) return; }
+    liveState(false);
+    await new Promise(r => setTimeout(r, 3000));
+  }
+}
+// Which notices the open page cares about. Paged lists update only on page 1, so older pages do not shift under you.
+function liveWants({ name, q }, ev) {
+  if (ev.kind === 'all') return ['traces', 'sessions', 'logs', 'experiments'].includes(name);
+  if (name === 'traces' || name === 'sessions') return ev.kind === 'traces' && pageOf(q) === 1;
+  if (name === 'logs') return ev.kind === 'logs' && pageOf(q) === 1;
+  if (name === 'experiments') return ev.kind === 'run' && (!q.run || !ev.id || ev.id === q.run);
+  if (name === 'datasets') return !q.dataset && ev.kind === 'dataset'; // a dataset's own page holds the run form: leave it alone
+  return false;
+}
+function onLive(ev) {
+  if (liveView && liveWants(liveView, ev)) { live.pending = true; liveFlush(); }
+}
+function liveFlush() {
+  clearTimeout(live.timer);
+  if (!live.pending || live.busy || !liveView) return;
+  // Not while the tab is hidden or the user is typing or has a menu open: a re-render would lose that.
+  const busy = document.hidden || $('#app').contains(document.activeElement) && document.activeElement.matches('input, textarea, select') || $('#app details[open]');
+  const wait = busy ? 1000 : live.last + 2000 - Date.now();
+  if (wait > 0) { live.timer = setTimeout(liveFlush, wait); return; }
+  live.pending = false; live.busy = true; live.last = Date.now();
+  const n = nav, { name, q } = liveView;
+  views[name](q).catch(() => {}).finally(() => {
+    live.busy = false;
+    if (nav !== n) route(); // the user moved on mid-refresh: put their page back
+    else liveFlush();
+  });
+}
+document.addEventListener('visibilitychange', liveFlush);
+
 async function route() {
+  nav++; liveView = null; live.pending = false;
   if (!me) await loadMe();
   if (me?.must_change_password) { $('#shell').hidden = true; $('#signin').hidden = false; return changePasswordView(); }
   $('#shell').hidden = !me;
@@ -2021,14 +2143,15 @@ async function route() {
   document.title = ({ transfer: 'Move data', dash: 'Dashboards' }[tab] || tab[0].toUpperCase() + tab.slice(1)) + ' · Klepsydra';
   if (view !== 'admin' && view !== 'transfer' && !me.projects.length) return render(`<div class="empty"><h3>You have no projects yet</h3><p>Ask an admin to add you to a project.</p></div>`);
   $('#app').innerHTML = '<div class="loading">Loading…</div>';
-  try { await views[view](q); $('#app').scrollTop = 0; } catch (e) {
+  if (!liveCtl) liveConnect();
+  try { await views[view](q); $('#app').scrollTop = 0; liveView = { name: view, q }; } catch (e) {
     // also when an admin set this user's password while they were already signed in: reload me to show the change screen
     if (e instanceof AuthError || e.message === 'change your password first') { me = null; return route(); }
     render(`<div class="callout err"><p><b>Could not load this page.</b></p><p style="margin:0">${esc(e.message)}</p></div>`);
   }
 }
-$('#project').onchange = () => { localStorage.setItem('klepsydra_project', $('#project').value); if (!location.hash.startsWith('#dash')) location.hash = ''; route(); };
-$('#logout').onclick = async () => { await api('/auth/logout', 'POST', {}); me = null; history.replaceState(null, '', location.pathname); route(); };
+$('#project').onchange = () => { localStorage.setItem('klepsydra_project', $('#project').value); liveConnect(); if (!location.hash.startsWith('#dash')) location.hash = ''; route(); };
+$('#logout').onclick = async () => { await api('/auth/logout', 'POST', {}); liveCtl?.abort(); liveCtl = null; me = null; history.replaceState(null, '', location.pathname); route(); };
 window.onhashchange = route;
 route();
 </script>
