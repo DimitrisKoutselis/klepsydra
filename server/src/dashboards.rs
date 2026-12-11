@@ -58,11 +58,22 @@ fn source(s: &str) -> Option<(&'static str, &'static str, &'static str)> {
         "traces" => ("spans FINAL", "start_time", " AND parent_id IS NULL"),
         "spans" => ("spans FINAL", "start_time", ""),
         "logs" => ("logs FINAL", "ts", ""),
+        "scores" => ("scores FINAL", "created_at", ""),
         _ => return None,
     })
 }
 
 fn measure(src: &str, m: &str) -> Option<&'static str> {
+    if src == "scores" {
+        return Some(match m {
+            "count" => "count()",
+            "score_avg" => "avg(value)",
+            "score_min" => "min(value)",
+            "score_max" => "max(value)",
+            "traces" => "uniqExact(trace_id)",
+            _ => return None,
+        });
+    }
     if src == "logs" {
         return Some(match m {
             "count" => "count()",
@@ -93,6 +104,13 @@ fn measure(src: &str, m: &str) -> Option<&'static str> {
 }
 
 fn dimension(src: &str, d: &str) -> Option<&'static str> {
+    if src == "scores" {
+        return Some(match d {
+            "name" => "name",
+            "source" => "source",
+            _ => return None,
+        });
+    }
     if src == "logs" {
         return Some(match d {
             "level" => "level",

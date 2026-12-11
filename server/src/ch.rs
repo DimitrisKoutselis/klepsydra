@@ -50,6 +50,31 @@ PARTITION BY toYYYYMM(start_time)
 ORDER BY (project_id, toDate(start_time), trace_id, id)
 "#;
 
+// Columns added after the first release: tables made by an older version get them at startup.
+const ALTERS: [&str; 2] = [
+    // the part of input_tokens read from a prompt cache
+    "ALTER TABLE spans ADD COLUMN IF NOT EXISTS cached_input_tokens Nullable(UInt32) AFTER input_tokens",
+    // the client sent the cost itself: recomputing prices leaves it alone
+    "ALTER TABLE spans ADD COLUMN IF NOT EXISTS cost_given Bool DEFAULT false AFTER cost",
+];
+
+/// Scores on traces: user feedback, human annotations, the online LLM judge. Upserted by id.
+const SCORES: &str = r#"
+CREATE TABLE IF NOT EXISTS scores (
+    project_id UUID,
+    id UUID,
+    trace_id UUID,
+    span_id Nullable(UUID),
+    name LowCardinality(String),
+    value Float64,
+    comment String,
+    source LowCardinality(String),    -- api, human or judge
+    created_at DateTime64(3, 'UTC') DEFAULT now64(3),
+    ingested_at DateTime64(3, 'UTC') DEFAULT now64(3)
+) ENGINE = ReplacingMergeTree(ingested_at)
+ORDER BY (project_id, trace_id, id)
+"#;
+
 impl Ch {
     /// With `needed` false (no module stores traces or logs) ClickHouse is never contacted.
     pub async fn connect(http: reqwest::Client, needed: bool) -> Self {
@@ -74,6 +99,10 @@ impl Ch {
             }
         }
         ch.send(SCHEMA.into(), None, &[], true).await.expect("cannot create the ClickHouse schema");
+        for sql in ALTERS {
+            ch.send(sql.into(), None, &[], true).await.expect("cannot update the ClickHouse spans table");
+        }
+        ch.send(SCORES.into(), None, &[], true).await.expect("cannot create the ClickHouse scores table");
         ch.send(crate::logs::SCHEMA.into(), None, &[], true).await.expect("cannot create the ClickHouse logs table");
         ch
     }
@@ -157,6 +186,8 @@ pub struct SpanIn {
     pub(crate) start_time: DateTime<Utc>,
     pub(crate) end_time: Option<DateTime<Utc>>,
     pub(crate) input_tokens: Option<u32>,
+    /// The part of input_tokens read from a prompt cache, charged at the cached rate.
+    pub(crate) cached_input_tokens: Option<u32>,
     pub(crate) output_tokens: Option<u32>,
     pub(crate) cost: Option<f64>,
 }
@@ -176,12 +207,7 @@ pub(crate) async fn store_spans(st: &AppState, p: Uuid, spans: &[SpanIn]) -> Res
     if spans.is_empty() {
         return Ok(());
     }
-    // Project prices first, then global; within each the longest model prefix wins.
-    let prices: Vec<(String, f64, f64)> = sqlx::query_as(
-        "select model, input_per_mtok, output_per_mtok from model_prices where project_id = $1 or project_id is null
-         order by project_id nulls last, length(model) desc",
-    )
-    .bind(p).fetch_all(&st.db).await?;
+    let prices = prices(st, p).await?;
     let text = |v: &Option<Value>| v.as_ref().map(Value::to_string).unwrap_or_default();
     let mut body = String::new();
     for s in spans {
@@ -189,16 +215,16 @@ pub(crate) async fn store_spans(st: &AppState, p: Uuid, spans: &[SpanIn]) -> Res
             if s.input_tokens.is_none() && s.output_tokens.is_none() {
                 return None;
             }
-            let model = s.model.as_deref()?;
-            let (_, i, o) = prices.iter().find(|(m, ..)| model.starts_with(m.as_str()))?;
-            Some((s.input_tokens.unwrap_or(0) as f64 * i + s.output_tokens.unwrap_or(0) as f64 * o) / 1e6)
+            let pr = prices.iter().find(|pr| s.model.as_deref().is_some_and(|m| m.starts_with(pr.model.as_str())))?;
+            Some(pr.cost(s.input_tokens.unwrap_or(0), s.cached_input_tokens.unwrap_or(0), s.output_tokens.unwrap_or(0)))
         });
         let row = json!({
             "project_id": p, "id": s.id, "trace_id": s.trace_id, "parent_id": s.parent_id,
             "session_id": s.session_id, "user_id": s.user_id, "kind": s.kind.as_deref().unwrap_or("span"),
             "name": s.name, "model": s.model, "input": text(&s.input), "output": text(&s.output),
             "metadata": text(&s.metadata), "error": s.error, "start_time": s.start_time, "end_time": s.end_time,
-            "input_tokens": s.input_tokens, "output_tokens": s.output_tokens, "cost": cost,
+            "input_tokens": s.input_tokens, "cached_input_tokens": s.cached_input_tokens, "output_tokens": s.output_tokens,
+            "cost": cost, "cost_given": s.cost.is_some(),
         });
         body.push_str(&row.to_string());
         body.push('\n');
@@ -209,7 +235,57 @@ pub(crate) async fn store_spans(st: &AppState, p: Uuid, spans: &[SpanIn]) -> Res
     if let Err(e) = capture_system_prompts(st, p, spans).await {
         eprintln!("prompt capture failed: {}", e.1);
     }
+    crate::experiments::judge_live(st, p, spans).await;
     Ok(())
+}
+
+/// A model's price per 1M tokens.
+pub(crate) struct Price {
+    model: String,
+    input: f64,
+    cached: Option<f64>,
+    output: f64,
+}
+
+impl Price {
+    /// USD. Cached tokens are part of the input tokens; without a cached rate they cost the input rate.
+    fn cost(&self, input: u32, cached: u32, output: u32) -> f64 {
+        let cached = cached.min(input);
+        ((input - cached) as f64 * self.input + cached as f64 * self.cached.unwrap_or(self.input) + output as f64 * self.output) / 1e6
+    }
+}
+
+/// The project's prices first, then the global ones; within each the longest model prefix first, so the first match wins.
+async fn prices(st: &AppState, p: Uuid) -> Result<Vec<Price>, ApiError> {
+    let rows: Vec<(String, f64, Option<f64>, f64)> = sqlx::query_as(
+        "select model, input_per_mtok, cached_input_per_mtok, output_per_mtok from model_prices where project_id = $1 or project_id is null
+         order by project_id nulls last, length(model) desc",
+    )
+    .bind(p).fetch_all(&st.db).await?;
+    Ok(rows.into_iter().map(|(model, input, cached, output)| Price { model, input, cached, output }).collect())
+}
+
+/// POST /v1/models/recompute: prices every stored span again with today's prices, except costs the client sent.
+/// A ClickHouse mutation: it returns at once and finishes in the background.
+pub async fn recompute_costs(Project(p): Project, State(st): State<AppState>) -> R {
+    let prices = prices(&st, p).await?;
+    let mut params = vec![("p".to_string(), p.to_string())];
+    let mut arms = String::new();
+    for (k, pr) in prices.iter().enumerate() {
+        arms += &format!("startsWith(ifNull(model, ''), {{m{k}:String}}), (greatest(toInt64(ifNull(input_tokens, 0)) - toInt64(ifNull(cached_input_tokens, 0)), 0) * {{i{k}:Float64}} \
+                          + least(ifNull(cached_input_tokens, 0), ifNull(input_tokens, 0)) * {{c{k}:Float64}} + ifNull(output_tokens, 0) * {{o{k}:Float64}}) / 1e6, ");
+        params.push((format!("m{k}"), pr.model.clone()));
+        params.push((format!("i{k}"), pr.input.to_string()));
+        params.push((format!("c{k}"), pr.cached.unwrap_or(pr.input).to_string()));
+        params.push((format!("o{k}"), pr.output.to_string()));
+    }
+    let sql = format!(
+        "ALTER TABLE spans UPDATE cost = multiIf({arms}NULL) WHERE project_id = {{p:UUID}} AND NOT cost_given \
+         AND (input_tokens IS NOT NULL OR output_tokens IS NOT NULL)"
+    );
+    let params: Vec<(&str, String)> = params.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+    st.ch.send(sql, None, &params, true).await?;
+    Ok(Json(json!({ "started": true, "prices": prices.len() })))
 }
 
 /// The system message of a generation's input: LangChain dumps carry `type`, OpenAI-style dicts carry `role`.
@@ -301,11 +377,18 @@ pub async fn list_traces(Project(p): Project, State(st): State<AppState>, Query(
                     dateDiff('microsecond', start_time, end_time) / 1e6 AS latency_s
              FROM spans FINAL WHERE project_id = {{p:UUID}} AND parent_id IS NULL {root} {inner_page})
            SELECT *, {total} AS total FROM (
-             SELECT roots.*, a.spans AS spans, a.input_tokens AS input_tokens, a.output_tokens AS output_tokens, a.cost AS cost
-             FROM roots LEFT JOIN (
-               SELECT trace_id, count() AS spans, sum(input_tokens) AS input_tokens, sum(output_tokens) AS output_tokens, sum(cost) AS cost
-               FROM spans FINAL WHERE project_id = {{p:UUID}} AND trace_id IN (SELECT trace_id FROM roots) GROUP BY trace_id
-             ) AS a USING trace_id)
+             SELECT j.*, sc.scores AS scores FROM (
+               SELECT roots.*, a.spans AS spans, a.input_tokens AS input_tokens, a.output_tokens AS output_tokens, a.cost AS cost
+               FROM roots LEFT JOIN (
+                 SELECT trace_id, count() AS spans, sum(input_tokens) AS input_tokens, sum(output_tokens) AS output_tokens, sum(cost) AS cost
+                 FROM spans FINAL WHERE project_id = {{p:UUID}} AND trace_id IN (SELECT trace_id FROM roots) GROUP BY trace_id
+               ) AS a USING trace_id
+             ) AS j LEFT JOIN (
+               SELECT trace_id, mapFromArrays(groupArray(name), groupArray(v)) AS scores FROM (
+                 SELECT trace_id, name, avg(value) AS v FROM scores FINAL
+                 WHERE project_id = {{p:UUID}} AND trace_id IN (SELECT trace_id FROM roots) GROUP BY trace_id, name)
+               GROUP BY trace_id
+             ) AS sc USING trace_id)
            WHERE {} ORDER BY {order}, start_time DESC {outer_page}"#,
         outer.join(" AND ")
     );
@@ -320,7 +403,12 @@ pub async fn get_trace(Project(p): Project, State(st): State<AppState>, Path(id)
     if rows.is_empty() {
         return Err(ApiError(StatusCode::NOT_FOUND, "trace not found".into()));
     }
-    Ok(Json(json!({ "trace_id": id, "spans": unpack(rows) })))
+    let scores = st.ch.rows(
+        "SELECT id, span_id, name, value, comment, source, created_at FROM scores FINAL
+         WHERE project_id = {p:UUID} AND trace_id = {t:UUID} ORDER BY created_at",
+        &[("p", p.to_string()), ("t", id.to_string())],
+    ).await?;
+    Ok(Json(json!({ "trace_id": id, "spans": unpack(rows), "scores": scores })))
 }
 
 pub async fn list_sessions(Project(p): Project, State(st): State<AppState>, Query(q): Query<Page>) -> R {

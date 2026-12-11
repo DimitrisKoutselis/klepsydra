@@ -34,6 +34,8 @@ const OIDC_COOKIE: &str = "klepsydra_oidc";
 const SESSION_DAYS: i64 = 7;
 const MAX_FAILURES: u32 = 10; // password failures per email per FAILURE_WINDOW
 const FAILURE_WINDOW: Duration = Duration::from_secs(15 * 60);
+/// How long a replica trusts a cached API key before checking it again (a revoke elsewhere takes this long to reach it).
+pub const KEY_CACHE: Duration = Duration::from_secs(60);
 
 pub struct AuthConfig {
     pub method: String,
@@ -197,13 +199,15 @@ impl FromRequestParts<AppState> for Project {
         if let Some(key) = bearer(parts) {
             let h = sha(key);
             let cached = st.keys.read().unwrap().get(&h).copied();
-            if let Some(id) = cached {
+            if let Some((id, _)) = cached.filter(|(_, at)| at.elapsed() < KEY_CACHE) {
                 return Ok(Project(id));
             }
-            let id: Uuid = sqlx::query_scalar("select project_id from api_keys where hash = $1")
-                .bind(&h).fetch_optional(&st.db).await?
-                .ok_or(ApiError(StatusCode::UNAUTHORIZED, "invalid API key".into()))?;
-            st.keys.write().unwrap().insert(h, id);
+            let id: Option<Uuid> = sqlx::query_scalar("select project_id from api_keys where hash = $1").bind(&h).fetch_optional(&st.db).await?;
+            let Some(id) = id else {
+                st.keys.write().unwrap().remove(&h);
+                return Err(ApiError(StatusCode::UNAUTHORIZED, "invalid API key".into()));
+            };
+            st.keys.write().unwrap().insert(h, (id, Instant::now()));
             return Ok(Project(id));
         }
         let user = User::from_request_parts(parts, st).await?;

@@ -83,14 +83,68 @@ with klepsydra.session("chat-42", user_id="u1"):   # or set the session explicit
 Tokens come from the provider's usage report on each LLM response. Cost = tokens × the price of the
 longest matching model prefix (`gpt-6-luna-2026-09-22` matches `gpt-6-luna`). Standard-tier prices for about 80
 common OpenAI, Anthropic, Google, xAI, Mistral and DeepSeek models ship with each release (see `server/migrations`,
-sourced from LiteLLM's price list). Cached-input, batch and long-context discounts are not modelled. A deployment
+sourced from LiteLLM's price list). Input tokens read from a prompt cache (`cached_input_tokens`, which the SDK reads
+from the usage report) are charged at the model's cached rate. Default cached rates are set for the OpenAI, Anthropic,
+xAI and DeepSeek models. A model with no cached rate charges cached tokens at the input rate. Batch and long-context
+discounts, and Anthropic's cache writes, are not modelled. A deployment
 name that starts with the model name (`gpt-6-luna-myazure`) is priced as that model; set your own price for any other
 name, or to override a default, per project:
 
 ```sh
 curl -X POST localhost:3000/v1/models -H "Authorization: Bearer ak_..." -H "Content-Type: application/json" \
-     -d '{"model": "my-azure-gpt4o", "input_per_mtok": 2.5, "output_per_mtok": 10}'
+     -d '{"model": "my-azure-gpt4o", "input_per_mtok": 2.5, "cached_input_per_mtok": 1.25, "output_per_mtok": 10}'
+curl -X POST localhost:3000/v1/models/recompute -H "Authorization: Bearer ak_..."   # reprice stored spans
 ```
+
+A new price applies to spans ingested from then on. **Recompute stored costs** (Admin, a project's settings) or
+`POST /v1/models/recompute` reprices the spans already stored. It leaves alone the costs your app sent itself.
+
+### Scores and feedback
+
+Attach scores to traces: a user's thumbs up, a reviewer's grade, your own checks.
+
+```python
+@klepsydra.observe
+def handle(question):
+    tid = klepsydra.current_trace_id()    # keep it, e.g. send it to the front end with the answer
+    ...
+
+klepsydra.score("thumbs_up", True, trace_id=tid, comment="exactly what I needed")   # or POST /v1/scores
+```
+
+A value is a number, or true / false (1 / 0). Pass the `id` of an earlier score to replace it, for example when a user
+changes their vote. Reviewers add scores on the trace page. The Traces list shows each trace's mean score per name, and
+Dashboards can chart scores (source **Scores**).
+
+### Online evaluation
+
+The LLM judge can grade live traffic, not only experiments. In **Admin**, open a project's **Settings and keys** and
+set the share of finished traces to judge, and optionally the criteria and the model. Each sampled trace gets an
+`llm_judge` score from 0 to 1, with the judge's reason as the comment. Sampling is by trace id, so a trace is judged at
+most once. This needs a model on the server (`LLM_BASE_URL` or `AZURE_OPENAI_ENDPOINT`).
+
+### OpenTelemetry traces
+
+Any app with an OpenTelemetry exporter can send traces, in any language: point the OTLP/HTTP exporter at Klepsydra.
+
+```sh
+OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://localhost:3000/v1/traces
+OTEL_EXPORTER_OTLP_TRACES_HEADERS="Authorization=Bearer ak_..."
+```
+
+Protobuf and JSON are accepted, gzipped or not. LLM fields are read from the GenAI semantic conventions (`gen_ai.*`),
+OpenLLMetry (`gen_ai.prompt.0.content`, …) and OpenInference (`llm.*`, `input.value`): model, tokens, cached tokens,
+input and output messages. `session.id` (or `gen_ai.conversation.id`) becomes the session and `user.id` the user. Any
+other attribute is kept in the span's metadata. A span whose status is ERROR is an error.
+
+### Data retention and API keys
+
+By default a project keeps its data forever. In **Admin**, a project's **Settings and keys** sets how many days to
+keep its traces, logs and scores. Older data is deleted every hour, and right after you save. Prompts, datasets and
+experiment runs are never deleted.
+
+The same dialog lists the project's API keys by their first characters, and **Revoke** deletes one. The server that
+handled the revoke rejects the key at once; other replicas reject it within a minute.
 
 ### Prompts: one source of truth
 
@@ -124,6 +178,8 @@ summary = klepsydra.run_experiment("capitals", task=lambda q: graph.invoke({"que
                                 name="prompt-v3")
 # {"items": 1, "avg_scores": {"exact_match": 1.0, "contains": 1.0, "llm_judge": 1.0, ...}, "cost": 0.0004, ...}
 ```
+
+The task may be an async function: `task=my_async_fn` works as it is.
 
 Built-in evaluators: `exact_match` (equal, surrounding whitespace ignored), `contains` (output contains the expected
 output, ignoring case) and `llm_judge(criteria, model)` (the server's model grades 0 to 1). The first two skip items
@@ -247,7 +303,7 @@ default). `-name` leaves one out.
 
 | Module | What it adds |
 |---|---|
-| `traces` | `/v1/traces`, the Traces page and trace view |
+| `traces` | `GET /v1/traces`, the Traces page and trace view |
 | `sessions` | `/v1/sessions` and the Sessions page |
 | `logs` | `/v1/logs`, the Logs page and the Docker (GELF) listener |
 | `prompts` | `/v1/prompts` and the Prompts page |
@@ -257,7 +313,8 @@ default). `-name` leaves one out.
 | `transfer` | `/admin/export`, `/admin/import`, `/admin/transfer`, `/admin/pull` and the Move data page |
 | `ui` | the web UI at `/`; leave it out to run the API only and build your own front end |
 
-`POST /v1/ingest` and model prices are on whenever `traces`, `sessions` or `experiments` is. Sign-in, users, projects
+`POST /v1/ingest`, OTLP traces (`POST /v1/traces`), scores and model prices are on whenever `traces`, `sessions` or
+`experiments` is. Sign-in, users, projects
 and API keys are always on. A module that is off has no API routes (they answer 404) and no menu entry. Links into it
 read as plain text.
 
@@ -283,7 +340,10 @@ user's projects.
 |---|---|---|
 | POST | `/v1/ingest` | `{"spans": [...]}`: batch upsert by span id |
 | GET | `/v1/traces?session_id=&limit=&offset=` | root spans with summed tokens, cost and `latency_s`. Filters: `q` (text in name, input, output, user, session), `status=ok\|error`, `since_h`, `min_latency`, `min_cost`. Sort: `sort=name\|session\|spans\|tokens\|cost\|latency\|start_time`, `dir=asc\|desc` (default newest first) |
-| GET | `/v1/traces/{trace_id}` | all spans of a trace |
+| GET | `/v1/traces/{trace_id}` | all spans of a trace, and its scores |
+| POST | `/v1/traces` | OpenTelemetry traces (OTLP/HTTP, protobuf or JSON; gzip accepted) |
+| POST | `/v1/scores` | `{"trace_id", "name", "value", "comment", "span_id", "id", "source"}`: add or (with `id`) replace a score |
+| DELETE | `/v1/scores/{id}` | delete a score |
 | POST | `/v1/logs` | app logs: OTLP (protobuf or JSON), JSON, NDJSON or text lines; gzip accepted |
 | GET | `/v1/logs` | newest first. Filters: `q` (text in message), `level` (comma list), `service`, `trace_id`, `hours`. Paging: `limit`, `offset` |
 | POST | `/v1/query` | dashboards: `{"source": "traces\|spans\|logs", "measure", "by", "split", "hours", "filters": [{"field", "op": "eq\|ne\|contains", "value"}]}` gives `{"rows": [{"x", "s", "y"}], "step"}` |
@@ -302,11 +362,16 @@ user's projects.
 | GET, POST | `/v1/datasets/{name}/runs` | experiment runs with mean scores, cost, latency / create a run |
 | GET | `/v1/runs/{id}` | run items with outputs and scores |
 | POST | `/v1/runs/{id}/items` | `{"item_id", "trace_id", "output", "scores": {"name": number}}` |
-| GET, POST | `/v1/models` | model prices (USD per 1M tokens) |
+| GET, POST | `/v1/models` | model prices (USD per 1M tokens): `input_per_mtok`, `cached_input_per_mtok`, `output_per_mtok` |
+| POST | `/v1/models/recompute` | reprice the project's stored spans; runs in the background |
+| PUT | `/admin/projects/{id}` | `{"retention_days", "judge_sample_rate", "judge_criteria", "judge_model"}`: replaces the settings |
+| GET | `/admin/projects/{id}/keys` | the project's keys: `id`, `prefix`, `created_at` |
+| DELETE | `/admin/projects/{id}/keys/{key id}` | revoke a key |
 
 A span: `id`, `trace_id`, `name`, `start_time` required; `parent_id`, `session_id`, `user_id`, `kind`
 (span, chain, generation, tool, retriever), `model`, `input`, `output`, `metadata`, `error`, `end_time`,
-`input_tokens`, `output_tokens`, `cost` optional. Any language can send them.
+`input_tokens`, `cached_input_tokens` (the part of `input_tokens` read from a prompt cache), `output_tokens`, `cost`
+optional. Any language can send them, or use OpenTelemetry.
 
 ## Test
 
@@ -342,18 +407,19 @@ version differ. PyPI never accepts the same version twice.
 
 ## Known limits
 
-- Prices apply at ingest; changing a price does not recompute stored costs.
 - Session and run aggregates are computed on read (`FINAL` in ClickHouse); add rollups at very large scale.
 - The ClickHouse table is created at startup with `CREATE TABLE IF NOT EXISTS`; schema changes will need migrations.
-- API keys cannot be revoked yet (the server caches them in memory).
+- A revoked API key keeps working for up to a minute on the other server replicas (each caches keys for 60 s).
+- The online judge's own model calls are not traced, so their cost shows nowhere.
+- Scores are not part of exports; a *Move* deletes the source's scores with its traces.
 - A password an admin sets (for a new user or as a reset) is temporary: at the next sign-in the user must choose a new one before anything else works. Apart from that, users change their password only through "Create one or reset it", which needs SMTP.
 - Transfers run inside the request. A very large one is limited by the proxy's timeout, so for those use export, then import.
 - Live updates (`/v1/live`) reach only browsers connected to the replica that received the data; with several server replicas, pages miss the others' writes.
 - Paged lists show page 1 live; deep pages use `OFFSET`, so page 50,000 of traces is slower than page 1.
 - Docker logs over GELF go to one project, the one in `KLEPSYDRA_GELF_PROJECT`.
-- Dashboard diagrams read traces and logs; experiment scores are not a source yet. A change an admin makes to a role
-  dashboard does not reach users who already have their own copy.
-- `run_experiment` takes a sync task; wrap async graphs with `asyncio.run`.
+- Dashboard diagrams read traces, scores on traces and logs; experiment run scores are not a source yet. A change an
+  admin makes to a role dashboard does not reach users who already have their own copy.
+- `run_experiment` runs an async task with `asyncio.run` in its worker threads, so each item gets its own event loop.
 
 ## Licence
 
