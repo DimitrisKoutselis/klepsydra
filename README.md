@@ -23,7 +23,7 @@ curl -L -o .env https://raw.githubusercontent.com/DimitrisKoutselis/klepsydra/ma
 docker compose up -d          # UI and API on http://localhost:3000
 ```
 
-Pin a version with `KLEPSYDRA_IMAGE=dimitriskoytselis/klepsydra:0.2.0` in `.env`. From a clone of this repository,
+Pin a version with `KLEPSYDRA_IMAGE=dimitriskoytselis/klepsydra:0.3.0` in `.env`. From a clone of this repository,
 `docker compose up -d --build` builds the checkout instead of pulling.
 
 Sign in as the admin, open **Admin**, create a project (one tenant) and copy its API key: it is shown once and
