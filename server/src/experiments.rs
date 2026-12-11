@@ -275,6 +275,7 @@ pub async fn start(Project(p): Project, State(st): State<AppState>, Path(ds): Pa
         run: run["id"].as_str().and_then(|s| s.parse().ok()).ok_or_else(|| internal("run without id"))?,
         name, prompt: b.prompt, template, model, scorers: b.scorers, judge_model, criteria,
     });
+    st.live(p, "run", Some(plan.run));
     tokio::spawn(execute(st, llm, plan, items));
     Ok(Json(run))
 }
@@ -300,6 +301,7 @@ async fn execute(st: AppState, llm: Arc<Llm>, plan: Arc<Plan>, items: Vec<(Uuid,
         .bind(plan.run).bind(done).execute(&st.db).await {
         eprintln!("experiment {}: cannot mark done: {e}", plan.run);
     }
+    st.live(plan.project, "run", Some(plan.run));
 }
 
 /// One item: render, call the model, score, and store a trace (task span, model span, judge span) plus the run item.
@@ -372,6 +374,7 @@ async fn run_item(st: &AppState, llm: &Llm, plan: &Plan, item: Uuid, input: Valu
     )
     .bind(plan.run).bind(item).bind(trace).bind(output.map(|o| json!(o))).bind(Value::Object(scores))
     .execute(&st.db).await.map_err(|e| e.to_string())?;
+    st.live(plan.project, "run", Some(plan.run));
     error.map_or(Ok(()), Err)
 }
 
