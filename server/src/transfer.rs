@@ -167,6 +167,8 @@ where
 }
 
 /// Where export lines go: an enum, not a trait, so the handlers' futures stay Send.
+// one Consumer lives per request, so the size difference between variants costs nothing
+#[allow(clippy::large_enum_variant)]
 enum Consumer {
     Import(Importer),
     Push(Pusher),
