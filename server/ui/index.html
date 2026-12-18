@@ -139,6 +139,9 @@
   table.grid { width: 100%; border-collapse: collapse; font-size: 13px; }
   table.grid th { position: sticky; top: 0; z-index: 1; background: var(--panel); text-align: left; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); padding: 9px 14px; border-bottom: 1px solid var(--seam); white-space: nowrap; }
   table.grid th.num { text-align: right; font-family: var(--sans); font-size: 11px; }
+  /* a value with an edit button: the value lines up with the header, the button sits in the padding to its right */
+  table.grid .edit-col { padding-right: 40px; position: relative; }
+  table.grid td.edit-col > .btn.icon { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); }
   th a.sort { display: inline-flex; align-items: center; gap: 4px; color: inherit; text-decoration: none; }
   th a.sort:hover, th a.sort.on { color: var(--text); }
   th a.sort .arr { font-size: 11px; opacity: .35; }
@@ -2223,7 +2226,7 @@ const views = {
           { h: 'Name', v: p => `<span class="primary-link">${esc(p.name)}</span>` },
           { h: 'Project id', cls: 'id', v: p => `${p.id} <button class="btn ghost sm icon" data-copy="${p.id}" aria-label="Copy project id">${icon('copy')}</button>` },
           { h: 'Created', cls: 'num', v: p => fmtWhen(p.created_at) },
-          { h: 'Keeps data', cls: 'num', v: p => `${p.retention_days ? p.retention_days + ' days' : 'Forever'} <button class="btn ghost sm icon" data-days="${p.id}" aria-label="Edit how long ${esc(p.name)} keeps data">${icon('pencil')}</button>` },
+          { h: 'Keeps data', cls: 'num edit-col', v: p => `${p.retention_days ? p.retention_days + ' days' : 'Forever'} <button class="btn ghost sm icon" data-days="${p.id}" aria-label="Edit how long ${esc(p.name)} keeps data">${icon('pencil')}</button>` },
           { h: 'Online judge', cls: 'num', v: p => p.judge_sample_rate ? Math.round(p.judge_sample_rate * 1000) / 10 + '% of traces' : 'Off' },
           { h: '', cls: 'num', v: p => `<button class="btn sm" data-settings="${p.id}">Settings and keys</button> <button class="btn sm" data-key="${p.id}" data-name="${esc(p.name)}">New API key</button>` },
         ] })}
@@ -2400,10 +2403,34 @@ function hookPicker(dlg, box) {
   });
 }
 
+// Ready-made rules for the New alert dialog: each fills every field, and the note says what the threshold means.
+const ALERT_TEMPLATES = [
+  { name: 'Cost spike', q: { source: 'spans', measure: 'cost', hours: 24 }, op: '>', threshold: 50,
+    note: 'Model spend over the last 24 hours above $50. Set the threshold to your daily budget.' },
+  { name: 'Error rate up', q: { source: 'traces', measure: 'error_rate', hours: 1 }, op: '>', threshold: 0.05,
+    note: 'More than 5% of traces in the last hour ended in an error. The threshold is a fraction: 0.05 is 5%.' },
+  { name: 'Slow answers', q: { source: 'traces', measure: 'latency_p95', hours: 1 }, op: '>', threshold: 10,
+    note: 'The slowest 5% of traces in the last hour took more than 10 seconds.' },
+  { name: 'App went quiet', q: { source: 'traces', measure: 'count', hours: 1 }, op: '<', threshold: 1,
+    note: 'No trace arrived in the last hour: the app or its tracing may be down. Fits apps with steady traffic.' },
+  { name: 'Judge score dropped', q: { source: 'scores', measure: 'score_avg', hours: 24, filters: [{ field: 'name', op: 'eq', value: 'llm_judge' }] }, op: '<', threshold: 0.7,
+    note: 'The online judge\'s average grade over 24 hours fell below 0.7 (scores run from 0 to 1). Needs the judge on for the project.' },
+  { name: 'Users unhappy', q: { source: 'scores', measure: 'score_avg', hours: 24, filters: [{ field: 'name', op: 'eq', value: 'thumbs_up' }] }, op: '<', threshold: 0.6,
+    note: 'Fewer than 60% thumbs up over 24 hours. Change "thumbs_up" to the score name your app sends.' },
+  { name: 'Token surge', q: { source: 'spans', measure: 'tokens', hours: 1 }, op: '>', threshold: 1000000,
+    note: 'More than a million tokens in an hour: a loop, a retry storm, or abuse.' },
+  { name: 'Log errors', q: { source: 'logs', measure: 'errors', hours: 1 }, op: '>', threshold: 10,
+    note: 'More than 10 error or fatal log lines in the last hour.' },
+];
+
 function alertDialog(a) {
   const qy = a?.query || { source: 'traces', measure: 'cost', hours: 24, filters: [] };
   const f0 = (qy.filters || [])[0] || { field: '', op: 'eq', value: '' };
   const dlg = dialog(`<form><div class="panel-head"><h2>${a ? 'Edit alert' : 'New alert'}</h2></div><div class="stack">
+    ${a ? '' : `<div class="field"><span>Start from</span><div class="hook-apps">${ALERT_TEMPLATES.map((t, i) => [t, i])
+      .filter(([t]) => DQ.sources.some(([v]) => v === t.q.source))
+      .map(([t, i]) => `<button type="button" class="chip" data-tpl="${i}" aria-pressed="false" title="${esc(t.note)}">${esc(t.name)}</button>`).join('')}</div>
+      <span class="muted" id="tplNote" style="font-size:12px" hidden></span></div>`}
     <label class="field"><span>Name</span><input name="name" required value="${esc(a?.name || '')}" placeholder="e.g. Judge score dropped"></label>
     <div class="form-row"><label class="field"><span>Data</span><select name="source">${DQ.sources.map(([v, t]) => `<option value="${v}" ${v === qy.source ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="field" style="flex:1"><span>Measure</span><select name="measure"></select></label></div>
@@ -2428,6 +2455,16 @@ function alertDialog(a) {
   };
   f.source.onchange = fill; fill();
   $('#alCancel', dlg).onclick = () => dlg.close();
+  dlg.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => {
+    const t = ALERT_TEMPLATES[+b.dataset.tpl], fl = (t.q.filters || [])[0];
+    dlg.querySelectorAll('[data-tpl]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    f.name.value = t.name;
+    f.source.value = t.q.source; fill();
+    f.measure.value = t.q.measure;
+    f.ff.value = fl?.field || ''; f.fop.value = fl?.op || 'eq'; f.fv.value = fl?.value || '';
+    f.hours.value = t.q.hours; f.op.value = t.op; f.threshold.value = t.threshold;
+    const note = $('#tplNote', dlg); note.textContent = t.note; note.hidden = false;
+  });
   hookPicker(dlg, f.webhook);
   f.onsubmit = async (ev) => {
     ev.preventDefault();
