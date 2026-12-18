@@ -259,7 +259,7 @@ format comes from the URL.
 |---|---|
 | Slack | App "Incoming Webhooks", add to a channel: `https://hooks.slack.com/services/…` |
 | Discord | Channel settings, Integrations, Webhooks, New: `https://discord.com/api/webhooks/…` |
-| Microsoft Teams | Channel, Workflows, "Post to a channel when a webhook request is received" (or an older Incoming Webhook connector) |
+| Microsoft Teams | Channel, Workflows, "Send webhook alerts to a channel" (older name: "Post to a channel when a webhook request is received"; not the "from people in your org" ones, which need a Microsoft sign-in), or an older Incoming Webhook connector |
 | Google Chat | Space, Apps & integrations, Webhooks: `https://chat.googleapis.com/v1/spaces/…` |
 | Telegram | A bot from @BotFather, then `https://api.telegram.org/bot<token>/sendMessage?chat_id=<chat>` |
 | ntfy (phone push) | `https://ntfy.sh/<topic>` or your own ntfy server (host starting with `ntfy.`) |

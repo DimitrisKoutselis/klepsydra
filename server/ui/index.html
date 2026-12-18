@@ -2347,7 +2347,7 @@ const HOOK_APPS = [
   { name: 'Discord', steps: ['In Discord, open the channel\'s settings (the gear next to its name).', 'Open <b>Integrations</b>, <b>Webhooks</b>, <b>New Webhook</b>.',
       'Name it (e.g. Klepsydra), then <b>Copy Webhook URL</b> and paste it below.', 'You need the Manage Webhooks permission on the server.'], hint: 'https://discord.com/api/webhooks/…' },
   { name: 'Teams', steps: ['In the Teams channel, open <b>•••</b> (More options) and choose <b>Workflows</b>.',
-      'Pick the template <b>Post to a channel when a webhook request is received</b>.', 'Name it, choose the team and channel, and click <b>Add workflow</b>.',
+      'Pick the template <b>Send webhook alerts to a channel</b> (older name: <b>Post to a channel when a webhook request is received</b>). Not the ones "from people in your org": those need a Microsoft sign-in, so Teams refuses Klepsydra\'s alerts.', 'Name it, choose the team and channel, and click <b>Add workflow</b>.',
       'Copy the URL Teams shows at the end and paste it below. An older Incoming Webhook connector URL works too.'], hint: 'https://….logic.azure.com/workflows/… or ….powerplatform.com/…' },
   { name: 'Google Chat', steps: ['Open the space, click its name, and choose <b>Apps &amp; integrations</b>.', 'Click <b>Add webhooks</b>, name it, and save.',
       'Copy the URL and paste it below. Webhooks need a Google Workspace account.'], hint: 'https://chat.googleapis.com/v1/spaces/…' },
