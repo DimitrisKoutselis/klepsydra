@@ -62,7 +62,7 @@ services:
       AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-}  # client secret value
       AZURE_AUTHORITY: ${AZURE_AUTHORITY:-https://login.microsoftonline.com}  # other clouds: https://login.microsoftonline.us
 
-      # SMTP: required for otp; optional for password, where it turns on sign-up and password reset.
+      # SMTP: required for otp; optional for password, where it turns on sign-up and password reset; alerts email through it.
       # Codes are 6 digits, valid 10 minutes, 5 attempts.
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -71,24 +71,59 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}         # e.g. Klepsydra <klepsydra@example.com>
 
-      # ---- Model for experiments run from the UI and for the LLM judge (optional: without it, run them from code) ----
-      # Either any OpenAI-compatible API (OpenAI, LiteLLM, vLLM, Ollama: http://host:11434/v1) ...
-      LLM_BASE_URL: ${LLM_BASE_URL:-}          # e.g. https://api.openai.com/v1
+      # ---- Models for UI experiments, the playground and the LLM judge (optional: without one, run experiments from code)
+      # Every provider below whose settings are filled in is on, so one server can compare models across providers.
+      # Pick one per call with "provider:model" (e.g. bedrock:meta.llama3-3-70b-instruct-v1:0); a bare model name goes
+      # to LLM_PROVIDER, or to the first one on in the order azure, openai, anthropic, bedrock.
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      # openai: any OpenAI-compatible API. LLM_BASE_URL e.g. https://api.openai.com/v1,
+      #   xAI Grok https://api.x.ai/v1, Gemini https://generativelanguage.googleapis.com/v1beta/openai,
+      #   Azure AI Foundry, any model: https://<resource>.openai.azure.com/openai/v1, Ollama http://host:11434/v1,
+      #   also Mistral, Groq, DeepSeek, OpenRouter, Together, vLLM, LiteLLM.
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
-      # ... or Azure OpenAI (used when AZURE_OPENAI_ENDPOINT is set; the model field then names the deployment).
+      # azure: Azure OpenAI deployments (the model then names the deployment).
       AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT:-}
       AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY:-}
       OPENAI_API_VERSION: ${OPENAI_API_VERSION:-2024-10-21}
+      # anthropic: the Anthropic API; Claude on Azure AI Foundry with ANTHROPIC_BASE_URL=https://<resource>.services.ai.azure.com/anthropic
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
+      # bedrock: any Bedrock model through the Converse API (a model or inference profile id as the Bedrock console
+      #   lists it). AWS_REGION plus a Bedrock API key or access keys; BEDROCK_BASE_URL for a VPC endpoint.
+      AWS_REGION: ${AWS_REGION:-}
+      AWS_BEARER_TOKEN_BEDROCK: ${AWS_BEARER_TOKEN_BEDROCK:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_SESSION_TOKEN: ${AWS_SESSION_TOKEN:-}
+      BEDROCK_BASE_URL: ${BEDROCK_BASE_URL:-}
       LLM_DEFAULT_MODEL: ${LLM_DEFAULT_MODEL:-}  # pre-filled model / deployment name
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-}        # reply cap: anthropic default 16000, bedrock the model's own
 
       # ---- Modules: which parts run. A comma list of
-      #   traces, sessions, logs, prompts, datasets, experiments, dashboards, transfer, ui
+      #   traces, sessions, logs, prompts, datasets, experiments, playground, review, dashboards, alerts, transfer, ui
       # or "all"; "-name" leaves one out. Examples:
       #   all,-ui                  the API only, for your own front end
       #   traces,sessions,ui       tracing only
-      #   prompts,datasets,ui      no ClickHouse needed: remove the clickhouse service and its depends_on below
-      # A module that is off has no API routes and no menu entry. Sign-in, users and projects are always on.
+      #   prompts,playground,ui    no ClickHouse needed: remove the clickhouse service and its depends_on below
+      # A module that is off has no API routes, no menu entry and no background work. Sign-in, users and projects are
+      # always on. Needs: experiments -> datasets; review -> traces; dashboards and alerts -> traces, sessions or logs.
       KLEPSYDRA_MODULES: ${KLEPSYDRA_MODULES:-all}
+
+      # ---- Masking: replace sensitive text before traces and logs are stored (off when both are empty).
+      # Built-in rules, a comma list: email, phone, card, ip, secret (API keys, tokens), or all.
+      KLEPSYDRA_MASK: ${KLEPSYDRA_MASK:-}
+      # Your own regular expressions, one per line; matches become [masked]. In this file, e.g.:
+      #   KLEPSYDRA_MASK_PATTERNS: |
+      #     CUST-[0-9]{6}
+      #     (?i)passport no\.? [A-Z0-9]+
+      KLEPSYDRA_MASK_PATTERNS: ${KLEPSYDRA_MASK_PATTERNS:-}
+
+      # ---- Alerts (module "alerts"): seconds between checks. Emails go through the SMTP settings above.
+      KLEPSYDRA_ALERT_INTERVAL: ${KLEPSYDRA_ALERT_INTERVAL:-60}
+      # ---- Several server replicas: true sends live page updates through Postgres, so every replica's pages see
+      # every write. One replica: leave it false.
+      KLEPSYDRA_LIVE_SHARED: ${KLEPSYDRA_LIVE_SHARED:-false}
 
       # ---- Logs ----
       # OpenTelemetry protobuf on POST /v1/logs (JSON is always accepted). false = JSON only.

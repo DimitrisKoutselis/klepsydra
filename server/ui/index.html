@@ -101,6 +101,10 @@
   select { padding-right: 28px; appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: right 13px top 14px, right 9px top 14px; background-size: 4px 4px; background-repeat: no-repeat; }
   .field { display: grid; gap: 6px; }
   .field > span { font-size: 12px; color: var(--muted); }
+  .hook-apps { display: flex; flex-wrap: wrap; gap: 6px; }
+  button.chip { background: none; font: inherit; font-size: 12.5px; cursor: pointer; }
+  .hook-help { border: 1px solid var(--seam-2); border-radius: 8px; padding: 10px 12px; font-size: 13px; display: grid; gap: 8px; }
+  .hook-help ol { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
   .form-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
   .check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--soft); white-space: nowrap; cursor: pointer; }
   /* multi-select: a select-looking trigger that opens a searchable checklist */
@@ -283,7 +287,7 @@
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }
   .chip { display: inline-flex; gap: 6px; align-items: center; height: 26px; padding: 0 10px; border: 1px solid var(--seam-2); border-radius: 13px; color: var(--soft); font-size: 12.5px; }
   .chip:hover { background: var(--elev); text-decoration: none; }
-  .chip[aria-current=true] { background: var(--elev); color: var(--text); border-color: var(--blue); }
+  .chip[aria-current=true], .chip[aria-pressed=true] { background: var(--elev); color: var(--text); border-color: var(--blue); }
   .progress { margin-bottom: 16px; padding: 14px 16px; display: grid; gap: 10px; }
   .progress-head { display: flex; align-items: baseline; gap: 6px 14px; flex-wrap: wrap; font-size: 13px; color: var(--soft); }
   .progress-pct { font: 600 22px/1.2 var(--mono); font-variant-numeric: tabular-nums; color: var(--text); }
@@ -436,6 +440,10 @@
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+  <symbol id="i-review" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></symbol>
 </svg>
@@ -452,6 +460,9 @@
       <a href="#prompts" data-tab="prompts"><svg class="i"><use href="#i-prompts"/></svg>Prompts</a>
       <a href="#datasets" data-tab="datasets"><svg class="i"><use href="#i-datasets"/></svg>Datasets</a>
       <a href="#experiments" data-tab="experiments"><svg class="i"><use href="#i-experiments"/></svg>Experiments</a>
+      <a href="#playground" data-tab="playground" hidden><svg class="i"><use href="#i-play"/></svg>Playground</a>
+      <a href="#review" data-tab="review" hidden><svg class="i"><use href="#i-review"/></svg>Review</a>
+      <a href="#alerts" data-tab="alerts" hidden><svg class="i"><use href="#i-bell"/></svg>Alerts</a>
       <a href="#transfer" data-tab="transfer" hidden><svg class="i"><use href="#i-transfer"/></svg>Move data</a>
       <a href="#admin" data-tab="admin" hidden><svg class="i"><use href="#i-admin"/></svg>Admin</a>
     </nav>
@@ -469,6 +480,15 @@
 <script>
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+// The service a webhook URL posts to, as the server picks it (alerts.rs kind()).
+const hookName = (u) => {
+  const h = (() => { try { return new URL(u).hostname; } catch { return ''; } })();
+  const is = (d) => h === d || h.endsWith('.' + d);
+  return is('hooks.slack.com') ? 'Slack' : is('discord.com') || is('discordapp.com') ? 'Discord'
+    : ['webhook.office.com', 'outlook.office.com', 'logic.azure.com', 'powerplatform.com', 'powerautomate.com'].some(is) ? 'Teams'
+    : is('chat.googleapis.com') ? 'Google Chat' : is('api.telegram.org') ? 'Telegram'
+    : h === 'ntfy.sh' || h.startsWith('ntfy.') ? 'ntfy' : 'webhook';
+};
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = (id) => `<svg class="i" aria-hidden="true"><use href="#i-${id}"/></svg>`;
 const nf = new Intl.NumberFormat('en-US');
@@ -497,7 +517,7 @@ const kindTag = (k) => `<span class="tag k-${esc(k || 'span')}">${esc(k || 'span
 let me = null;      // the signed-in user, from /auth/me
 const has = (mod) => !!me?.modules?.includes(mod); // modules switched on in KLEPSYDRA_MODULES
 // the page each view belongs to; null: always there
-const VIEW_MODULE = { traces: 'traces', trace: 'traces', sessions: 'sessions', logs: 'logs', prompts: 'prompts', datasets: 'datasets', experiments: 'experiments', dash: 'dashboards', transfer: 'transfer', admin: null };
+const VIEW_MODULE = { traces: 'traces', trace: 'traces', sessions: 'sessions', logs: 'logs', prompts: 'prompts', datasets: 'datasets', experiments: 'experiments', playground: 'playground', review: 'review', alerts: 'alerts', dash: 'dashboards', transfer: 'transfer', admin: null };
 let flash = null;   // a new API key, shown once and never put in the URL
 let rawJSON = false;
 
@@ -924,9 +944,15 @@ async function runView(q) {
     kpi('Latency', lat.length ? fmtMs(mean(lat) * 1000) : DASH, lat.length ? `p95 ${fmtMs(pct(lat, 0.95) * 1000)} per item` : '', null,
       vs(lat.length ? mean(lat) : null, bLat.length ? mean(bLat) : null, { fmt: (d) => (d > 0 ? '+' : '−') + fmtMs(Math.abs(d) * 1000), lowerIsBetter: true })),
   ].join('');
-  const show = ['fail', 'pass', 'changed'].includes(q.show) ? q.show : 'all';
+  const show = ['fail', 'pass', 'changed', 'worse', 'better'].includes(q.show) ? q.show : 'all';
   const changed = (i) => { const b = byItem.get(i.item_id); return b && (b.output !== i.output || keys.some(k => b.scores[k] !== i.scores[k])); };
-  const rows = run.items.filter(i => show === 'all' || (show === 'fail' ? failing(i) : show === 'pass' ? !failing(i) : changed(i)));
+  // against the baseline: a score went down (or the item failed where the baseline did not), or the reverse
+  const moved = (i, dir) => { const b = byItem.get(i.item_id); if (!b) return false;
+    if ((i.output == null) !== (b.output == null)) return dir < 0 ? i.output == null : b.output == null;
+    return keys.some(k => i.scores[k] != null && b.scores[k] != null && Math.sign(i.scores[k] - b.scores[k]) === dir); };
+  const worse = (i) => moved(i, -1), better = (i) => moved(i, 1);
+  const pick = { fail: failing, pass: (i) => !failing(i), changed, worse, better }[show];
+  const rows = run.items.filter(i => !pick || pick(i));
   const here = (extra) => '#experiments&run=' + run.id + (q.compare ? '&compare=' + q.compare : '') + extra;
   const chip = (val, label, n) => `<a class="chip" href="${here(val === 'all' ? '' : '&show=' + val)}" ${show === val ? 'aria-current="true"' : ''}>${label} <span class="muted">${n}</span></a>`;
   const others = siblings.filter(r => r.id !== run.id);
@@ -940,7 +966,8 @@ async function runView(q) {
   }) + (m.criteria ? `<div class="sub" style="margin:-8px 0 14px">Judge (<span class="mono">${esc(m.judge_model)}</span>): ${esc(m.criteria)}</div>` : '')
     + (running ? progressPanel(run, done, failed) : '') + `<div class="kpis">${kpis}</div>
     <section class="panel"><div class="panel-head"><h2>Items</h2><div class="end chips">${chip('all', 'All', run.items.length)}${chip('fail', 'Failing', run.items.filter(failing).length)}${
-      chip('pass', 'Passing', run.items.filter(i => !failing(i)).length)}${base ? chip('changed', 'Changed', run.items.filter(changed).length) : ''}</div></div>${table({
+      chip('pass', 'Passing', run.items.filter(i => !failing(i)).length)}${base ? chip('changed', 'Changed', run.items.filter(changed).length)
+        + chip('worse', 'Worse', run.items.filter(worse).length) + chip('better', 'Better', run.items.filter(better).length) : ''}</div></div>${table({
       rows, href: r => r.trace_id ? 'trace=' + r.trace_id : '',
       empty: running && !done ? '<h3>Starting…</h3><p>Results appear here as each item finishes.</p>' : '<h3>No items match this filter</h3>',
       rowClass: r => failing(r) ? 'row-fail' : '',
@@ -1360,11 +1387,33 @@ function wireDash() {
   const guard = (fn) => async (ev) => { ev?.preventDefault?.(); try { await fn(ev); } catch (e) { toast(e.message, true); } };
   const cur = dash.cur, cards = cur?.layout.cards;
   $('#roleSel') && ($('#roleSel').onchange = (e) => { location.hash = e.target.value ? '#dash&role=' + encodeURIComponent(e.target.value) : '#dash'; });
-  const create = guard(async () => {
-    const name = prompt('Name of the new dashboard', 'Overview'); if (!name) return;
-    const r = await api('/v1/dashboards', 'POST', { name, role: dash.manage || undefined, layout: starterLayout() });
-    dashEdit = false; location.hash = dashHref(r.id).slice(1);
-  });
+  const create = () => {
+    const dlg = dialog(`<form><div class="panel-head"><h2>New dashboard</h2></div><div class="stack">
+      <label class="field"><span>Name</span><input name="name" value="Overview" required></label>
+      <label class="field"><span>Copy</span><select name="src"><option value="">Nothing: start with an overview card</option>${opts(dash.list.map(d => [d.id, d.name]), cur?.id)}</select></label>
+      <label class="field"><span>Period</span><select name="hours"><option value="">As in the copied dashboard</option>${opts(DQ.ranges, '')}</select></label>
+    </div><div class="foot"><button type="button" class="btn" id="nCancel">Cancel</button><button class="btn primary">Create</button></div></form>`);
+    dlg.classList.add('narrow');
+    const f = $('form', dlg);
+    // the name follows the picks until the user types one
+    let typed = false;
+    const suggest = () => {
+      const src = dash.list.find(d => d.id === f.src.value);
+      f.hours.disabled = !src;
+      if (!typed) f.name.value = src ? src.name + (f.hours.value ? ` (${label(DQ.ranges, +f.hours.value)})` : ' (copy)') : 'Overview';
+    };
+    f.name.oninput = () => { typed = true; };
+    f.src.onchange = f.hours.onchange = suggest;
+    suggest();
+    $('#nCancel', dlg).onclick = () => dlg.close();
+    f.onsubmit = guard(async () => {
+      const src = dash.list.find(d => d.id === f.src.value), hours = +f.hours.value;
+      const layout = src ? structuredClone(src.layout) : starterLayout();
+      if (src && hours) layout.cards.forEach(c => (c.diagrams || []).forEach(d => { if (d.q) d.q.hours = hours; }));
+      const r = await api('/v1/dashboards', 'POST', { name: f.name.value.trim(), role: dash.manage || undefined, layout });
+      dlg.close(); dashEdit = false; location.hash = dashHref(r.id).slice(1);
+    });
+  };
   $('#dNew').onclick = create; $('#dNew2') && ($('#dNew2').onclick = create);
   $('#roleNew') && ($('#roleNew').onclick = guard(async () => {
     const name = prompt('Name of the new role (e.g. support, ml-team)'); if (!name) return;
@@ -1648,6 +1697,8 @@ const views = {
     render(pageHead(esc(root.name), {
       crumbs: [[root.session_id ? 'Session' : 'Traces', root.session_id ? '#traces&session=' + encodeURIComponent(root.session_id) : '#traces']],
       sub: `<span class="mono">${esc(q.trace)}</span> <button class="btn ghost sm icon" data-copy="${esc(q.trace)}" aria-label="Copy trace id">${icon('copy')}</button>`,
+      actions: (has('datasets') ? `<button class="btn" id="toDataset">${icon('plus')}Add to dataset</button>` : '')
+        + (has('review') ? `<button class="btn" id="toReview">${icon('plus')}Add to review</button>` : ''),
     }) + facts + `<div class="split">
       <section class="panel" aria-label="Spans">
         <div class="panel-head"><h2>Spans</h2><div class="end legend">${kinds.map(kindTag).join('')}</div></div>
@@ -1655,6 +1706,8 @@ const views = {
         <div class="tree replay" role="listbox" aria-label="Spans, use arrow keys" tabindex="0">${rows}</div>
       </section>
       <section class="panel inspector sticky" id="inspector" aria-live="polite"></section></div>` + scorePanel);
+    $('#toDataset') && ($('#toDataset').onclick = () => traceToDataset(root, q.trace).catch(e => toast(e.message, true)));
+    $('#toReview') && ($('#toReview').onclick = () => traceToReview(q.trace).catch(e => toast(e.message, true)));
     $('#addScore').onsubmit = async (ev) => {
       ev.preventDefault();
       const d = formData(ev.target);
@@ -1779,7 +1832,7 @@ const views = {
       const [ds, runs, llm, prompts] = await Promise.all([api('/v1/datasets/' + name + '?' + new URLSearchParams({ limit: PAGE, offset: (pageOf(q) - 1) * PAGE })), exp ? api('/v1/datasets/' + name + '/runs') : [], exp ? api('/v1/llm') : {}, exp && has('prompts') ? api('/v1/prompts') : []]);
       const keys = [...new Set(runs.flatMap(r => Object.keys(r.avg_scores)))];
       const runPanel = !llm.configured
-        ? `<div class="panel-body"><p class="muted" style="margin:0">To run experiments from here, give the server a model: set <span class="mono">LLM_BASE_URL</span> (any OpenAI-compatible API) or <span class="mono">AZURE_OPENAI_ENDPOINT</span> in docker-compose. From code, <span class="mono">klepsydra.run_experiment("${esc(ds.name)}", task, [klepsydra.exact_match])</span> works without one.</p></div>`
+        ? `<div class="panel-body"><p class="muted" style="margin:0">To run experiments from here, give the server a model: set <span class="mono">LLM_PROVIDER</span> (openai, azure, anthropic or bedrock) and its settings in docker-compose. From code, <span class="mono">klepsydra.run_experiment("${esc(ds.name)}", task, [klepsydra.exact_match])</span> works without one.</p></div>`
         : !has('prompts') ? `<div class="panel-body"><p class="muted" style="margin:0">Experiments from here run a prompt version, and the prompts module is off. Run them from code with <span class="mono">klepsydra.run_experiment</span>.</p></div>`
         : !prompts.length ? `<div class="panel-body"><p class="muted" style="margin:0">Create a prompt first: the experiment runs a prompt version over every item.</p></div>`
         : `<form class="panel-body" id="runExp" style="display:grid;gap:14px">
@@ -1944,6 +1997,136 @@ const views = {
     if (!liveOn && all.some(r => r.metadata?.status === 'running')) { const at = location.hash; clearTimeout(pollTimer); pollTimer = setTimeout(() => { if (location.hash === at) views.experiments(q).catch(() => route()); }, 3000); }
   },
 
+  async playground(q) {
+    const [llm, prompts] = await Promise.all([api('/v1/llm'), has('prompts') ? api('/v1/prompts') : []]);
+    if (!llm.configured) return render(pageHead('Playground') + `<section class="panel"><div class="empty"><h3>No model on this server</h3>
+      <p>Give the server a model provider in docker-compose (<span class="mono">LLM_BASE_URL</span>, <span class="mono">AZURE_OPENAI_ENDPOINT</span>, <span class="mono">ANTHROPIC_API_KEY</span> or <span class="mono">AWS_REGION</span> with AWS keys).</p></div></section>`);
+    pg.model ??= llm.default_model || '';
+    const providers = llm.providers || [llm.provider];
+    const varNames = () => [...new Set(pg.messages.flatMap(m => [...m.content.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g)].map(x => x[1])))];
+    const varsHTML = (vars) => vars.length ? vars.map(v => `<label class="field"><span class="mono">{{${esc(v)}}}</span><textarea name="var:${esc(v)}" rows="2">${esc(pg.vars[v] ?? '')}</textarea></label>`).join('')
+      : '<p class="muted" style="margin:0">No variables: write <span class="mono">{{name}}</span> in a message to add one.</p>';
+    const syncVars = () => $$('[name^="var:"]').forEach(t => { pg.vars[t.name.slice(4)] = t.value; });
+    let shown = '';
+    // only the variables box changes while typing, so focus and clicks elsewhere are never lost
+    const drawVars = () => { const v = varNames(), key = v.join('\n'); if (key === shown) return; syncVars(); shown = key; $('#pgVars').innerHTML = varsHTML(v); };
+    const draw = () => {
+      shown = varNames().join('\n');
+      render(pageHead('Playground', {
+        sub: 'Try a prompt on any configured model. Each run is traced, so its cost shows with the rest.',
+        actions: prompts.length ? `<label class="field" style="min-width:220px"><span>Load a prompt</span><select id="pgLoad"><option value="">Pick a prompt…</option>${
+          prompts.map(x => `<option ${x.name === pg.prompt ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : '',
+      }) + `<div class="split"><section class="panel"><div class="panel-head"><h2>Messages</h2>${pg.prompt ? `<span class="tag">${esc(pg.prompt)}${pg.version ? ' v' + pg.version : ''}</span>` : ''}</div>
+        <div class="panel-body stack">${pg.messages.map((m, i) => `<div class="pg-msg" data-i="${i}"><div class="form-row">
+            <select data-role="${i}" aria-label="Role">${['system', 'user', 'assistant'].map(r => `<option ${r === m.role ? 'selected' : ''}>${r}</option>`).join('')}</select>
+            <button class="btn ghost sm end" data-del="${i}" aria-label="Remove message ${i + 1}">Remove</button></div>
+            <textarea data-content="${i}" rows="${Math.min(12, Math.max(3, m.content.split('\n').length + 1))}" aria-label="Message ${i + 1}" placeholder="Text; {{name}} is a variable">${esc(m.content)}</textarea></div>`).join('')}
+          <div class="form-row"><button class="btn sm" id="pgAdd">${icon('plus')}Add message</button></div></div></section>
+        <section class="panel"><div class="panel-head"><h2>Run</h2></div><form class="panel-body stack" id="pgRun">
+          <div class="stack" id="pgVars">${varsHTML(varNames())}</div>
+          <label class="field"><span>Model</span><input name="model" value="${esc(pg.model)}" required placeholder="e.g. gpt-4o-mini" list="pgModels">
+            <span class="muted" style="font-size:12px">On: ${providers.map(esc).join(', ')}. Write <span class="mono">provider:model</span> for one that is not the first.</span></label>
+          <datalist id="pgModels">${providers.map(x => `<option value="${esc(x)}:">`).join('')}</datalist>
+          <div class="form-row"><button class="btn primary" id="pgGo">${icon('play')}Run</button>
+            ${has('prompts') ? `<input name="saveAs" placeholder="Prompt name" value="${esc(pg.prompt || '')}" aria-label="Prompt name" style="margin-left:auto;width:160px"><button type="button" class="btn" id="pgSave">Save as new version</button>` : ''}</div>
+          <div id="pgOut">${pg.out || ''}</div>
+        </form></section></div>`);
+      $$('[data-content]').forEach(t => t.oninput = () => { pg.messages[+t.dataset.content].content = t.value; drawVars(); });
+      $$('[data-role]').forEach(sel => sel.onchange = () => { pg.messages[+sel.dataset.role].role = sel.value; });
+      $$('[data-del]').forEach(b => b.onclick = () => { syncVars(); pg.messages.splice(+b.dataset.del, 1); draw(); });
+      $('#pgAdd').onclick = () => { syncVars(); pg.messages.push({ role: pg.messages.at(-1)?.role === 'user' ? 'assistant' : 'user', content: '' }); draw(); };
+      $('#pgLoad') && ($('#pgLoad').onchange = async (e) => {
+        if (!e.target.value) return;
+        try {
+          const v = await api('/v1/prompts/' + encodeURIComponent(e.target.value));
+          pg.messages = typeof v.template === 'string' ? [{ role: 'user', content: v.template }] : v.template.map(m => ({ role: m.role || 'user', content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content) }));
+          pg.prompt = v.name; pg.version = v.version; pg.out = ''; draw();
+        } catch (err) { toast(err.message, true); }
+      });
+      const f = $('#pgRun');
+      f.model.oninput = () => { pg.model = f.model.value; };
+      $('#pgSave') && ($('#pgSave').onclick = async () => {
+        const name = f.saveAs.value.trim();
+        if (!name) return toast('Name the prompt first', true);
+        try { const v = await api('/v1/prompts', 'POST', { name, template: pg.messages }); pg.prompt = v.name; pg.version = v.version; toast(`Saved ${v.name} v${v.version}`); draw(); }
+        catch (err) { toast(err.message, true); }
+      });
+      f.onsubmit = async (ev) => {
+        ev.preventDefault(); syncVars();
+        const btn = $('#pgGo'); btn.disabled = true; $('#pgOut').innerHTML = '<p class="muted">Running…</p>';
+        try {
+          const r = await api('/v1/playground', 'POST', { template: pg.messages, variables: pg.vars, model: pg.model, prompt: pg.prompt });
+          pg.out = `<div class="callout" style="margin:0"><div class="form-row muted" style="font-size:12px;margin-bottom:8px"><span class="mono">${esc(r.model)}</span>
+            <span>${fmtTok(r.input_tokens)} in / ${fmtTok(r.output_tokens)} out</span><span>${fmtMs(r.latency_s * 1000)}</span>
+            ${r.trace_id && has('traces') ? `<a class="end" href="#trace=${r.trace_id}">Open trace</a>` : ''}</div><pre class="code" style="white-space:pre-wrap;max-height:420px">${esc(r.output)}</pre></div>`;
+        } catch (err) { pg.out = `<div class="callout err" style="margin:0"><p style="margin:0">${esc(err.message)}</p></div>`; }
+        $('#pgOut').innerHTML = pg.out; btn.disabled = false;
+      };
+    };
+    draw();
+  },
+
+  async review(q) {
+    if (q.queue) return reviewItem(q);
+    const queues = await api('/v1/review');
+    render(pageHead('Review', { sub: 'Queues of traces for people to score. Scores land on the trace beside feedback and the judge, so dashboards and alerts see them.' })
+      + `<section class="panel"><div class="panel-head"><h2>Queues</h2></div>${table({ rows: queues, empty: '<h3>No queues yet</h3><p>Create one below, then add traces from a trace page or as a random sample.</p>', cols: [
+        { h: 'Queue', v: x => `<a class="primary-link" href="#review&queue=${x.id}">${esc(x.name)}</a>` },
+        { h: 'Scores', v: x => x.scores.map(n => `<span class="tag mono">${esc(n)}</span>`).join(' ') },
+        { h: 'To review', cls: 'num', v: x => x.pending },
+        { h: 'Done', cls: 'num', v: x => x.done },
+        { h: 'Skipped', cls: 'num', v: x => x.skipped },
+        { h: '', cls: 'num', v: x => `<a class="btn sm ${x.pending ? 'primary' : ''}" href="#review&queue=${x.id}">Review</a> <button class="btn sm" data-sample="${x.id}">Add a sample</button> <button class="btn sm danger" data-delq="${x.id}">Delete</button>` },
+      ] })}
+      <form class="panel-body form-row" id="newQueue" style="border-top:1px solid var(--seam)">
+        <label class="field"><span>New queue</span><input name="name" required placeholder="e.g. weekly QA"></label>
+        <label class="field" style="flex:1"><span>Scores to fill in, 0 to 1 (comma list)</span><input name="scores" required placeholder="correct, helpful"></label>
+        <button class="btn primary">${icon('plus')}Create</button></form></section>`);
+    const guard = (fn) => async (ev) => { ev?.preventDefault?.(); try { await fn(ev); } catch (e) { toast(e.message, true); } };
+    $('#newQueue').onsubmit = guard(async (ev) => { const d = formData(ev.target); await api('/v1/review', 'POST', { name: d.name, scores: d.scores.split(',') }); route(); });
+    $$('[data-delq]').forEach(b => b.onclick = guard(async () => { if (!confirm('Delete this queue? Scores already given stay on their traces.')) return; await api('/v1/review/' + b.dataset.delq, 'DELETE'); route(); }));
+    $$('[data-sample]').forEach(b => b.onclick = () => {
+      const dlg = dialog(`<form><div class="panel-head"><h2>Add a random sample</h2></div><div class="stack">
+        <label class="field"><span>Traces</span><input name="n" type="number" min="1" max="1000" value="20" required></label>
+        <label class="field"><span>From</span><select name="hours">${opts(DQ.ranges, 24)}</select></label>
+        <label class="field"><span>Status</span><select name="status"><option value="">Any</option><option value="error">Errors only</option><option value="ok">OK only</option></select></label>
+      </div><div class="foot"><button type="button" class="btn" id="smCancel">Cancel</button><button class="btn primary">Add</button></div></form>`);
+      dlg.classList.add('narrow');
+      $('#smCancel', dlg).onclick = () => dlg.close();
+      $('form', dlg).onsubmit = guard(async (ev) => {
+        const d = formData(ev.target);
+        const r = await api(`/v1/review/${b.dataset.sample}/items`, 'POST', { sample: +d.n, hours: +d.hours, status: d.status || null });
+        dlg.close(); toast(`${r.added} trace${r.added === 1 ? '' : 's'} added`); route();
+      });
+    });
+  },
+
+  async alerts() {
+    const list = await api('/v1/alerts');
+    const rule = (a) => `${esc(label(DQ.measures[a.query.source] || [], a.query.measure))} of ${esc(a.query.source)}${(a.query.filters || []).map(f => `, ${esc(f.field)} ${f.op === 'eq' ? '=' : f.op === 'ne' ? '≠' : '∋'} ${esc(f.value)}`).join('')}, ${esc(label(DQ.ranges, a.query.hours) || a.query.hours + ' h')} ${a.op} ${a.threshold}`;
+    const state = (a) => !a.enabled ? '<span class="muted">Off</span>' : a.firing ? '<span class="status err"><span class="dot err"></span>Firing</span>' : a.checked_at ? '<span class="status"><span class="dot"></span>OK</span>' : '<span class="muted">Not checked yet</span>';
+    render(pageHead('Alerts', {
+      sub: 'Rules on any dashboard measure, checked every minute. A rule that starts or stops firing posts to its webhook and emails its addresses.',
+      actions: me.is_admin ? `<button class="btn primary" id="alNew">${icon('plus')}New alert</button>` : '',
+    }) + `<section class="panel">${table({ rows: list, empty: `<h3>No alerts yet</h3><p>${me.is_admin ? 'Create one: for example the judge\'s average score under 0.7, or cost over $50 a day.' : 'An admin creates them.'}</p>`, cols: [
+      { h: 'Alert', v: a => `<span class="primary-link">${esc(a.name)}</span><div class="run-meta">${rule(a)}</div>` },
+      { h: 'State', v: state },
+      { h: 'Value now', cls: 'num', v: a => a.last_value == null ? DASH : fmtScore(a.last_value) },
+      { h: 'Checked', cls: 'num', v: a => fmtWhen(a.checked_at) },
+      { h: 'Notifies', v: a => [...(a.webhook || '').split(/[\s,]+/).filter(Boolean).map(hookName), ...a.emails].filter(Boolean).map(esc).join(', ') || DASH },
+      { h: 'Problem', cls: 'clip', v: a => a.last_error ? `<span class="neg" title="${esc(a.last_error)}">${esc(a.last_error)}</span>` : DASH },
+      ...(me.is_admin ? [{ h: '', cls: 'num', v: a => `<button class="btn sm" data-altest="${a.id}">Test</button> <button class="btn sm" data-aledit="${a.id}">Edit</button> <button class="btn sm danger" data-aldel="${a.id}">Delete</button>` }] : []),
+    ] })}</section>`);
+    const guard = (fn) => async (ev) => { ev?.preventDefault?.(); try { await fn(ev); } catch (e) { toast(e.message, true); } };
+    $('#alNew') && ($('#alNew').onclick = () => alertDialog(null));
+    $$('[data-aledit]').forEach(b => b.onclick = () => alertDialog(list.find(a => a.id === b.dataset.aledit)));
+    $$('[data-aldel]').forEach(b => b.onclick = guard(async () => { if (!confirm('Delete this alert?')) return; await api('/v1/alerts/' + b.dataset.aldel, 'DELETE'); route(); }));
+    $$('[data-altest]').forEach(b => b.onclick = guard(async () => {
+      const r = await api(`/v1/alerts/${b.dataset.altest}/test`, 'POST', {});
+      toast(`Value now: ${r.value == null ? 'no data' : fmtScore(r.value)}. ${r.errors.length ? 'Not sent: ' + r.errors.join('; ') : 'Test message sent.'}`, r.errors.length > 0);
+    }));
+  },
+
   async transfer() {
     const projects = await api('/admin/projects');
     const guard = (fn) => async (ev) => { ev.preventDefault(); try { await fn(ev); } catch (e) { toast(e.message, true); } };
@@ -2040,7 +2223,7 @@ const views = {
           { h: 'Name', v: p => `<span class="primary-link">${esc(p.name)}</span>` },
           { h: 'Project id', cls: 'id', v: p => `${p.id} <button class="btn ghost sm icon" data-copy="${p.id}" aria-label="Copy project id">${icon('copy')}</button>` },
           { h: 'Created', cls: 'num', v: p => fmtWhen(p.created_at) },
-          { h: 'Keeps data', cls: 'num', v: p => p.retention_days ? p.retention_days + ' days' : 'Forever' },
+          { h: 'Keeps data', cls: 'num', v: p => `${p.retention_days ? p.retention_days + ' days' : 'Forever'} <button class="btn ghost sm icon" data-days="${p.id}" aria-label="Edit how long ${esc(p.name)} keeps data">${icon('pencil')}</button>` },
           { h: 'Online judge', cls: 'num', v: p => p.judge_sample_rate ? Math.round(p.judge_sample_rate * 1000) / 10 + '% of traces' : 'Off' },
           { h: '', cls: 'num', v: p => `<button class="btn sm" data-settings="${p.id}">Settings and keys</button> <button class="btn sm" data-key="${p.id}" data-name="${esc(p.name)}">New API key</button>` },
         ] })}
@@ -2074,6 +2257,22 @@ const views = {
       const r = await api(`/admin/projects/${b.dataset.key}/keys`, 'POST', {});
       flash = { name: b.dataset.name, key: r.api_key }; route();
     }));
+    $$('[data-days]').forEach(b => b.onclick = () => {
+      const p = projects.find(x => x.id === b.dataset.days), td = b.closest('td');
+      td.innerHTML = `<form class="form-row" style="justify-content:flex-end"><input name="days" type="number" min="1" step="1" value="${p.retention_days ?? ''}" placeholder="Forever" style="width:90px" aria-label="Days to keep data"> days
+        <button class="btn primary sm">Save</button><button type="button" class="btn ghost sm">Cancel</button></form>`;
+      const f = $('form', td);
+      f.days.focus();
+      $('button[type=button]', f).onclick = () => route();
+      f.onsubmit = guard(async () => {
+        const days = f.days.value.trim();
+        if (days && +days !== p.retention_days && !confirm(`Delete this project's traces, logs and scores older than ${days} days, now and every hour? This cannot be undone.`)) return;
+        // the PUT replaces every setting, so the judge settings go back unchanged
+        await api(`/admin/projects/${p.id}`, 'PUT', { retention_days: days ? +days : null, judge_sample_rate: p.judge_sample_rate || 0,
+          judge_criteria: p.judge_criteria || '', judge_model: p.judge_model || '' });
+        toast('Saved'); route();
+      });
+    });
     $$('[data-settings]').forEach(b => b.onclick = guard(async () => projectDialog(projects.find(p => p.id === b.dataset.settings))));
     $('#newUser').onsubmit = guard(async (ev) => {
       const f = ev.target, d = formData(f);
@@ -2096,6 +2295,197 @@ const views = {
   },
 };
 
+// The playground's draft lives across page visits, until the browser tab closes.
+const pg = { messages: [{ role: 'system', content: '' }, { role: 'user', content: '' }], vars: {}, model: null, prompt: null, version: null, out: '' };
+
+async function reviewItem(q) {
+  const queue = (await api('/v1/review')).find(x => x.id === q.queue);
+  if (!queue) throw new Error('review queue not found');
+  const head = (sub) => pageHead('Review: ' + esc(queue.name), { crumbs: [['Review', '#review']], sub });
+  const { trace_id } = await api(`/v1/review/${queue.id}/next`, 'POST', {});
+  if (!trace_id) return render(head('') + `<section class="panel"><div class="empty"><h3>Nothing left to review</h3><p>${queue.done} done, ${queue.skipped} skipped. Add more from a trace page or as a sample.</p></div></section>`);
+  const t = await api('/v1/traces/' + trace_id).catch(() => null);
+  if (!t) { // removed by retention since it was queued
+    await api(`/v1/review/${queue.id}/items/${trace_id}`, 'POST', { skip: true });
+    return reviewItem(q);
+  }
+  const root = t.spans.find(s => !s.parent_id) || t.spans[0];
+  render(head(`${queue.pending} to review · <a href="#trace=${trace_id}" target="_blank" rel="noopener">open the full trace</a>`) + `<div class="split">
+    <section class="panel"><div class="panel-head"><h2>${esc(root.name)}</h2>${root.error ? '<span class="status err"><span class="dot err"></span>error</span>' : ''}</div>
+      <div class="tab-body"><p class="label">Input</p>${valueHTML(root.input)}<p class="label" style="margin-top:14px">Output</p>${valueHTML(root.output)}
+      ${root.error ? `<p class="label" style="margin-top:14px;color:var(--red)">Error</p><pre class="code">${esc(root.error)}</pre>` : ''}</div></section>
+    <section class="panel sticky"><div class="panel-head"><h2>Your scores</h2></div><form class="panel-body stack" id="rvForm">
+      ${queue.scores.map(n => `<div class="field"><span class="mono">${esc(n)}</span><div class="form-row">
+        <input name="s:${esc(n)}" type="number" min="0" max="1" step="any" placeholder="0 to 1" style="width:96px" aria-label="${esc(n)}">
+        ${[[0, 'Bad'], [0.5, 'So-so'], [1, 'Good']].map(([v, l]) => `<button type="button" class="btn sm" data-set="${esc(n)}" data-v="${v}">${l} · ${v}</button>`).join('')}</div></div>`).join('')}
+      <label class="field"><span>Comment</span><textarea name="comment" rows="3" placeholder="Optional"></textarea></label>
+      <div class="form-row"><button class="btn primary">Save and next</button><button type="button" class="btn" id="rvSkip">Skip</button></div>
+    </form></section></div>`);
+  const f = $('#rvForm');
+  $$('[data-set]', f).forEach(b => b.onclick = () => { f.elements['s:' + b.dataset.set].value = b.dataset.v; });
+  const send = async (body) => {
+    try { await api(`/v1/review/${queue.id}/items/${trace_id}`, 'POST', body); reviewItem({ ...q }).catch(e => toast(e.message, true)); }
+    catch (e) { toast(e.message, true); }
+  };
+  $('#rvSkip').onclick = () => send({ skip: true });
+  f.onsubmit = (ev) => {
+    ev.preventDefault();
+    const scores = {};
+    queue.scores.forEach(n => { const v = f.elements['s:' + n].value; if (v !== '') scores[n] = +v; });
+    if (!Object.keys(scores).length) return toast('Give at least one score, or skip', true);
+    send({ scores, comment: f.comment.value || null });
+  };
+  f.elements[0]?.focus();
+}
+
+// "Connect with": how to get each app's incoming-webhook URL. The server picks the message format from the URL's host
+// (alerts.rs kind()), so apps with a fixed host check the pasted URL with hookName(). Steps are static, trusted HTML.
+const HOOK_APPS = [
+  { name: 'Slack', steps: ['Open <a href="https://api.slack.com/apps" target="_blank" rel="noopener">api.slack.com/apps</a>, <b>Create New App</b>, <b>From scratch</b>, and pick your workspace.',
+      'In the app, open <b>Incoming Webhooks</b> and turn it on.', 'Click <b>Add New Webhook to Workspace</b>, pick the channel, and click <b>Allow</b>.',
+      'Copy the webhook URL and paste it below.'], hint: 'https://hooks.slack.com/services/…' },
+  { name: 'Discord', steps: ['In Discord, open the channel\'s settings (the gear next to its name).', 'Open <b>Integrations</b>, <b>Webhooks</b>, <b>New Webhook</b>.',
+      'Name it (e.g. Klepsydra), then <b>Copy Webhook URL</b> and paste it below.', 'You need the Manage Webhooks permission on the server.'], hint: 'https://discord.com/api/webhooks/…' },
+  { name: 'Teams', steps: ['In the Teams channel, open <b>•••</b> (More options) and choose <b>Workflows</b>.',
+      'Pick the template <b>Post to a channel when a webhook request is received</b>.', 'Name it, choose the team and channel, and click <b>Add workflow</b>.',
+      'Copy the URL Teams shows at the end and paste it below. An older Incoming Webhook connector URL works too.'], hint: 'https://….logic.azure.com/workflows/… or ….powerplatform.com/…' },
+  { name: 'Google Chat', steps: ['Open the space, click its name, and choose <b>Apps &amp; integrations</b>.', 'Click <b>Add webhooks</b>, name it, and save.',
+      'Copy the URL and paste it below. Webhooks need a Google Workspace account.'], hint: 'https://chat.googleapis.com/v1/spaces/…' },
+  { name: 'Telegram', steps: ['In Telegram, message <b>@BotFather</b>, send <code>/newbot</code>, follow the prompts, and copy the bot token.',
+      'Add the bot to your group (or send it any message, for a direct chat).',
+      'Open <code>https://api.telegram.org/bot&lt;token&gt;/getUpdates</code> in a browser; the chat id is <code>chat.id</code> (negative for groups).',
+      'Fill in both below.'], fields: [['token', 'Bot token', '123456:ABC-…'], ['chat', 'Chat id', '-1001234567890']],
+    url: v => `https://api.telegram.org/bot${v.token}/sendMessage?chat_id=${encodeURIComponent(v.chat)}` },
+  { name: 'ntfy', steps: ['Install the ntfy app (Android or iOS) or open <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy.sh</a>.',
+      'Subscribe to a topic with a hard-to-guess name: anyone who knows it can read the alerts.', 'Type the same topic below.',
+      'Own ntfy server? Paste its topic URL in the webhook box instead; its host must start with <code>ntfy.</code>'],
+    fields: [['topic', 'Topic', 'klepsydra-alerts-x7f2q']], url: v => `https://ntfy.sh/${encodeURIComponent(v.topic)}` },
+  { name: 'Other', steps: ['Mattermost: <b>Integrations</b>, <b>Incoming Webhooks</b>, <b>Add Incoming Webhook</b>.',
+      'Rocket.Chat: <b>Administration</b>, <b>Integrations</b>, <b>New</b>, <b>Incoming</b>.',
+      'Your own service: any URL that accepts a POST of <code>{"text": "…"}</code>.', 'Paste the URL below.'], hint: 'https://…', any: true },
+];
+
+function hookPicker(dlg, box) {
+  const help = $('#hookHelp', dlg);
+  const add = (u) => {
+    const cur = box.value.split(/[\s,]+/).filter(Boolean);
+    if (!cur.includes(u)) cur.push(u);
+    box.value = cur.join('\n');
+    toast('Added. Save, then use Test on the alert to check it arrives.');
+  };
+  dlg.querySelectorAll('[data-app]').forEach(b => b.onclick = () => {
+    const open = b.getAttribute('aria-pressed') === 'true';
+    dlg.querySelectorAll('[data-app]').forEach(x => x.setAttribute('aria-pressed', 'false'));
+    help.hidden = open;
+    if (open) return;
+    b.setAttribute('aria-pressed', 'true');
+    const h = HOOK_APPS[+b.dataset.app];
+    const fields = h.fields || [['url', 'Webhook URL', h.hint]];
+    help.innerHTML = `<strong>Connect ${h.name}</strong><ol>${h.steps.map(x => `<li>${x}</li>`).join('')}</ol>
+      <div class="form-row">${fields.map(([k, t, ph]) => `<label class="field" style="flex:1"><span>${t}</span><input data-k="${k}" placeholder="${esc(ph)}" autocomplete="off"></label>`).join('')}
+      <label class="field"><span>&nbsp;</span><button type="button" class="btn" id="hookAdd">Add</button></label></div>`;
+    const inputs = [...help.querySelectorAll('input')];
+    const go = () => {
+      const v = Object.fromEntries(inputs.map(i => [i.dataset.k, i.value.trim()]));
+      if (Object.values(v).some(x => !x)) return toast('Fill in ' + fields.map(x => x[1]).join(' and '), true);
+      const u = h.url ? h.url(v) : v.url;
+      if (!/^https?:\/\/\S+$/.test(u)) return toast('That is not an http(s) URL', true);
+      if (!h.any && !h.url && hookName(u) !== h.name) return toast(`That does not look like a ${h.name} URL (${h.hint})`, true);
+      add(u); inputs.forEach(i => { i.value = ''; });
+    };
+    $('#hookAdd', help).onclick = go;
+    // Enter here adds the URL rather than saving the alert
+    inputs.forEach(i => i.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    inputs[0].focus();
+  });
+}
+
+function alertDialog(a) {
+  const qy = a?.query || { source: 'traces', measure: 'cost', hours: 24, filters: [] };
+  const f0 = (qy.filters || [])[0] || { field: '', op: 'eq', value: '' };
+  const dlg = dialog(`<form><div class="panel-head"><h2>${a ? 'Edit alert' : 'New alert'}</h2></div><div class="stack">
+    <label class="field"><span>Name</span><input name="name" required value="${esc(a?.name || '')}" placeholder="e.g. Judge score dropped"></label>
+    <div class="form-row"><label class="field"><span>Data</span><select name="source">${DQ.sources.map(([v, t]) => `<option value="${v}" ${v === qy.source ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="field" style="flex:1"><span>Measure</span><select name="measure"></select></label></div>
+    <div class="form-row"><label class="field"><span>Only where</span><select name="ff"></select></label>
+      <label class="field"><span>&nbsp;</span><select name="fop">${[['eq', 'is'], ['ne', 'is not'], ['contains', 'contains']].map(([v, t]) => `<option value="${v}" ${v === f0.op ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="field" style="flex:1"><span>&nbsp;</span><input name="fv" value="${esc(f0.value)}" placeholder="e.g. llm_judge" aria-label="Filter value"></label></div>
+    <div class="form-row"><label class="field"><span>Over</span><select name="hours">${opts(DQ.ranges, qy.hours || 24)}</select></label>
+      <label class="field"><span>Fires when</span><select name="op"><option value=">" ${a?.op !== '<' ? 'selected' : ''}>above</option><option value="<" ${a?.op === '<' ? 'selected' : ''}>below</option></select></label>
+      <label class="field"><span>Threshold</span><input name="threshold" type="number" step="any" required value="${a?.threshold ?? ''}" style="width:110px"></label></div>
+    <div class="field"><span>Connect with</span><div class="hook-apps">${HOOK_APPS.map((h, i) => `<button type="button" class="chip" data-app="${i}" aria-pressed="false">${h.name}</button>`).join('')}</div>
+      <div class="hook-help" id="hookHelp" hidden></div></div>
+    <label class="field"><span>Webhook URLs, one per line</span><textarea name="webhook" rows="2" placeholder="https://hooks.slack.com/services/…&#10;https://discord.com/api/webhooks/…">${esc(a?.webhook || '')}</textarea></label>
+    <label class="field"><span>Email to (comma list; needs SMTP)</span><input name="emails" value="${esc((a?.emails || []).join(', '))}" placeholder="oncall@company.com"></label>
+    <label class="check"><input type="checkbox" name="enabled" ${a?.enabled === false ? '' : 'checked'}> On</label>
+    ${(qy.filters || []).length > 1 ? '<p class="muted" style="margin:0;font-size:12px">This alert has more filters than this form shows; saving keeps only the first.</p>' : ''}
+  </div><div class="foot"><button type="button" class="btn" id="alCancel">Cancel</button><button class="btn primary">Save</button></div></form>`);
+  dlg.classList.add('narrow');
+  const f = $('form', dlg);
+  const fill = () => {
+    f.measure.innerHTML = opts(DQ.measures[f.source.value], DQ.measures[f.source.value].some(([k]) => k === qy.measure) ? qy.measure : DQ.measures[f.source.value][0][0]);
+    f.ff.innerHTML = `<option value="">Everything</option>` + opts(DQ.dims[f.source.value], f0.field);
+  };
+  f.source.onchange = fill; fill();
+  $('#alCancel', dlg).onclick = () => dlg.close();
+  hookPicker(dlg, f.webhook);
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const filters = f.ff.value && f.fv.value.trim() ? [{ field: f.ff.value, op: f.fop.value, value: f.fv.value.trim() }] : [];
+    const body = { name: f.name.value, query: { source: f.source.value, measure: f.measure.value, hours: +f.hours.value, filters },
+      op: f.op.value, threshold: +f.threshold.value, webhook: f.webhook.value.trim() || null,
+      emails: f.emails.value.split(',').map(x => x.trim()).filter(Boolean), enabled: f.enabled.checked };
+    try { await api(a ? '/v1/alerts/' + a.id : '/v1/alerts', a ? 'PUT' : 'POST', body); dlg.close(); toast('Saved'); route(); }
+    catch (e) { toast(e.message, true); }
+  };
+}
+
+// A trace's root input and output become a dataset item: a real case, kept as a test.
+async function traceToDataset(root, traceId) {
+  const sets = await api('/v1/datasets');
+  const json = (v) => esc(v == null ? '' : JSON.stringify(v, null, 2));
+  const dlg = dialog(`<form><div class="panel-head"><h2>Add to a dataset</h2></div><div class="stack">
+    <label class="field"><span>Dataset</span><select name="ds">${sets.map(d => `<option>${esc(d.name)}</option>`).join('')}<option value="">New dataset…</option></select></label>
+    <label class="field" id="newDs" ${sets.length ? 'hidden' : ''}><span>New dataset name</span><input name="name"></label>
+    <label class="field"><span>Input (JSON)</span><textarea name="input" rows="6" class="mono">${json(root.input)}</textarea></label>
+    <label class="field"><span>Expected output (JSON, optional)</span><textarea name="expected" rows="5" class="mono">${json(root.output)}</textarea>
+      <span class="muted" style="font-size:12px">Starts as what the app answered: correct it when that answer was wrong.</span></label>
+  </div><div class="foot"><button type="button" class="btn" id="dsCancel">Cancel</button><button class="btn primary">Add</button></div></form>`);
+  dlg.classList.add('narrow');
+  const f = $('form', dlg);
+  const pickNew = () => { $('#newDs', dlg).hidden = !!f.ds.value; f.name.required = !f.ds.value; };
+  f.ds.onchange = pickNew; pickNew();
+  $('#dsCancel', dlg).onclick = () => dlg.close();
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    try {
+      const parse = (t, what) => { if (!t.trim()) return null; try { return JSON.parse(t); } catch { throw new Error(what + ' is not valid JSON'); } };
+      const input = parse(f.input.value, 'Input'), expected = parse(f.expected.value, 'Expected output');
+      if (input == null) throw new Error('Input is required');
+      let name = f.ds.value;
+      if (!name) { name = f.name.value.trim(); await api('/v1/datasets', 'POST', { name }); }
+      await api(`/v1/datasets/${encodeURIComponent(name)}/items`, 'POST', { items: [{ input, expected_output: expected, metadata: { source_trace_id: traceId } }] });
+      dlg.close(); toast('Added to ' + name);
+    } catch (e) { toast(e.message, true); }
+  };
+}
+
+async function traceToReview(traceId) {
+  const queues = await api('/v1/review');
+  if (!queues.length) { toast('No review queue yet: create one on the Review page', true); return; }
+  const dlg = dialog(`<form><div class="panel-head"><h2>Add to a review queue</h2></div><div class="stack">
+    <label class="field"><span>Queue</span><select name="q">${queues.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>
+  </div><div class="foot"><button type="button" class="btn" id="rvCancel">Cancel</button><button class="btn primary">Add</button></div></form>`);
+  dlg.classList.add('narrow');
+  const f = $('form', dlg);
+  $('#rvCancel', dlg).onclick = () => dlg.close();
+  f.onsubmit = async (ev) => {
+    ev.preventDefault();
+    try { const r = await api(`/v1/review/${f.q.value}/items`, 'POST', { trace_ids: [traceId] }); dlg.close(); toast(r.added ? 'Added to the queue' : 'Already in that queue'); }
+    catch (e) { toast(e.message, true); }
+  };
+}
+
 async function projectDialog(p) {
   const keys = await api(`/admin/projects/${p.id}/keys`);
   const dlg = dialog(`<form><div class="panel-head"><h2>${esc(p.name)}</h2></div><div class="stack">
@@ -2104,7 +2494,7 @@ async function projectDialog(p) {
       <span class="muted" style="font-size:12px">Older data is deleted every hour, and right after you save. Empty keeps everything. Prompts and datasets are never deleted.</span></label>
     <label class="field"><span>Online judge: share of finished traces graded by the LLM judge</span>
       <span class="form-row"><input name="rate" type="number" min="0" max="100" step="any" value="${Math.round((p.judge_sample_rate || 0) * 1000) / 10}" style="width:120px" aria-label="Percent of traces judged"> %</span>
-      <span class="muted" style="font-size:12px">Needs a model on the server (LLM_BASE_URL or AZURE_OPENAI_ENDPOINT). The grade shows as the <span class="mono">llm_judge</span> score of the trace.</span></label>
+      <span class="muted" style="font-size:12px">Needs a model on the server (LLM_PROVIDER). The grade shows as the <span class="mono">llm_judge</span> score of the trace.</span></label>
     <label class="field"><span>Judging criteria</span><textarea name="criteria" rows="3" placeholder="Default: is the output correct, and does it fully answer the input?">${esc(p.judge_criteria || '')}</textarea></label>
     <label class="field"><span>Judge model</span><input name="model" value="${esc(p.judge_model || '')}" placeholder="Default: LLM_DEFAULT_MODEL"></label>
     <div class="field"><span>Costs</span><div class="form-row"><button type="button" class="btn sm" id="recompute">Recompute stored costs</button>
@@ -2288,6 +2678,8 @@ function liveWants({ name, q }, ev) {
   if (name === 'logs') return ev.kind === 'logs' && pageOf(q) === 1;
   if (name === 'experiments') return ev.kind === 'run' && (!q.run || !ev.id || ev.id === q.run);
   if (name === 'datasets') return !q.dataset && ev.kind === 'dataset'; // a dataset's own page holds the run form: leave it alone
+  if (name === 'review') return !q.queue && ev.kind === 'review'; // never under a reviewer's open item
+  if (name === 'alerts') return ev.kind === 'alerts';
   return false;
 }
 function onLive(ev) {
@@ -2318,7 +2710,7 @@ async function route() {
   $('#signin').hidden = !!me;
   if (!me) return signinView().catch(e => { $('#signin').innerHTML = `<p class="form-msg err" style="padding:24px">${esc(e.message)}</p>`; });
   const q = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
-  const first = ['traces', 'sessions', 'logs', 'dash', 'prompts', 'datasets', 'experiments'].find(v => has(VIEW_MODULE[v])) || (me.is_admin ? 'admin' : null);
+  const first = ['traces', 'sessions', 'logs', 'dash', 'prompts', 'datasets', 'experiments', 'playground', 'review', 'alerts'].find(v => has(VIEW_MODULE[v])) || (me.is_admin ? 'admin' : null);
   const view = Object.keys(q).find(k => views[k]) || first;
   if (!view || (VIEW_MODULE[view] && !has(VIEW_MODULE[view]))) {
     $$('nav [data-tab]').forEach(a => a.toggleAttribute('aria-current', false));

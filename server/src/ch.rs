@@ -197,7 +197,8 @@ pub struct Ingest {
     spans: Vec<SpanIn>,
 }
 
-pub async fn ingest(Project(p): Project, State(st): State<AppState>, Json(b): Json<Ingest>) -> R {
+pub async fn ingest(Project(p): Project, State(st): State<AppState>, Json(mut b): Json<Ingest>) -> R {
+    crate::mask::spans(&mut b.spans);
     store_spans(&st, p, &b.spans).await?;
     Ok(Json(json!({ "ingested": b.spans.len() })))
 }
@@ -207,6 +208,17 @@ pub(crate) async fn store_spans(st: &AppState, p: Uuid, spans: &[SpanIn]) -> Res
     if spans.is_empty() {
         return Ok(());
     }
+    write_spans(st, p, spans).await?;
+    // Best effort: a failed capture must not lose the spans, which are already stored.
+    if let Err(e) = capture_system_prompts(st, p, spans).await {
+        eprintln!("prompt capture failed: {}", e.1);
+    }
+    crate::experiments::judge_live(st, p, spans).await;
+    Ok(())
+}
+
+/// Prices and stores spans, nothing more: the online judge writes its own span through this.
+pub(crate) async fn write_spans(st: &AppState, p: Uuid, spans: &[SpanIn]) -> Result<(), ApiError> {
     let prices = prices(st, p).await?;
     let text = |v: &Option<Value>| v.as_ref().map(Value::to_string).unwrap_or_default();
     let mut body = String::new();
@@ -231,11 +243,6 @@ pub(crate) async fn store_spans(st: &AppState, p: Uuid, spans: &[SpanIn]) -> Res
     }
     st.ch.send(body, Some("INSERT INTO spans FORMAT JSONEachRow"), &[], true).await?;
     st.live(p, "traces", None);
-    // Best effort: a failed capture must not lose the spans, which are already stored.
-    if let Err(e) = capture_system_prompts(st, p, spans).await {
-        eprintln!("prompt capture failed: {}", e.1);
-    }
-    crate::experiments::judge_live(st, p, spans).await;
     Ok(())
 }
 

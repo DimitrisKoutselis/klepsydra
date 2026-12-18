@@ -23,11 +23,13 @@ curl -L -o .env https://raw.githubusercontent.com/DimitrisKoutselis/klepsydra/ma
 docker compose up -d          # UI and API on http://localhost:3000
 ```
 
-Pin a version with `KLEPSYDRA_IMAGE=dimitriskoytselis/klepsydra:0.3.0` in `.env`. From a clone of this repository,
+Pin a version with `KLEPSYDRA_IMAGE=dimitriskoytselis/klepsydra:0.4.0` in `.env`. From a clone of this repository,
 `docker compose up -d --build` builds the checkout instead of pulling.
 
 Sign in as the admin, open **Admin**, create a project (one tenant) and copy its API key: it is shown once and
-only its hash is stored. Add users there and tick the projects each may see; admins see every project.
+only its hash is stored. The server creates `KLEPSYDRA_ADMIN_EMAIL` on its first start only. Restarts and upgrades
+leave it alone, so once other admins exist you can delete or demote that account. Should every admin be lost,
+`KLEPSYDRA_ADMIN_TOKEN` can still create one: `POST /admin/users` with `"is_admin": true`. Add users there and tick the projects each may see; admins see every project.
 
 ## Sign-in
 
@@ -99,6 +101,24 @@ curl -X POST localhost:3000/v1/models/recompute -H "Authorization: Bearer ak_...
 A new price applies to spans ingested from then on. **Recompute stored costs** (Admin, a project's settings) or
 `POST /v1/models/recompute` reprices the spans already stored. It leaves alone the costs your app sent itself.
 
+### Trace OpenAI or Anthropic calls without LangChain
+
+```python
+from openai import OpenAI
+client = klepsydra.wrap(OpenAI())      # or klepsydra.wrap(Anthropic()), the async clients, AzureOpenAI, ...
+client.chat.completions.create(model="gpt-4o-mini", messages=[...])   # a generation span: model, tokens, cost
+```
+
+Calls nest under the span open at the time (`@observe`, `span()`), streamed calls included. From Node.js, the
+dependency-free SDK in `sdk/typescript` does the same:
+
+```js
+import * as klepsydra from './sdk/typescript/index.mjs';
+klepsydra.init();                                   // KLEPSYDRA_HOST, KLEPSYDRA_API_KEY
+const openai = klepsydra.wrap(new OpenAI());
+await klepsydra.span('answer', async (s) => { s.output = await work(); return s.output; });
+```
+
 ### Scores and feedback
 
 Attach scores to traces: a user's thumbs up, a reviewer's grade, your own checks.
@@ -121,7 +141,7 @@ Dashboards can chart scores (source **Scores**).
 The LLM judge can grade live traffic, not only experiments. In **Admin**, open a project's **Settings and keys** and
 set the share of finished traces to judge, and optionally the criteria and the model. Each sampled trace gets an
 `llm_judge` score from 0 to 1, with the judge's reason as the comment. Sampling is by trace id, so a trace is judged at
-most once. This needs a model on the server (`LLM_BASE_URL` or `AZURE_OPENAI_ENDPOINT`).
+most once. This needs a model on the server (see `LLM_PROVIDER` below).
 
 ### OpenTelemetry traces
 
@@ -190,8 +210,65 @@ become an object input, plus an optional `expected_output` column; or JSON / JSO
 On the dataset, **Run an experiment** runs a prompt version from Prompts over every item: the item's input fills the
 prompt's `{{variables}}` (by key for an object input; a plain input fills a single variable). Tick exact match,
 contains and/or LLM as a judge, with your own judging criteria. The run works in the background and the page fills in as
-items finish. This needs a model on the server: set `LLM_BASE_URL` (any OpenAI-compatible API) or
-`AZURE_OPENAI_ENDPOINT` in `docker-compose.yml`.
+items finish. This needs a model provider on the server, set in `docker-compose.yml`. Every provider whose settings
+are filled in is on, so one server can compare models across providers:
+
+| Provider | Covers | Settings |
+|---|---|---|
+| `openai` | Any OpenAI-compatible API: OpenAI, xAI Grok, Gemini, Mistral, Groq, DeepSeek, OpenRouter, Together, Ollama, vLLM, LiteLLM, Azure AI Foundry models (`https://<resource>.openai.azure.com/openai/v1`), Bedrock's OpenAI endpoint | `LLM_BASE_URL`, `LLM_API_KEY` |
+| `azure` | Azure OpenAI deployments | `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `OPENAI_API_VERSION` |
+| `anthropic` | The Anthropic API; Claude on Azure AI Foundry with `ANTHROPIC_BASE_URL=https://<resource>.services.ai.azure.com/anthropic` | `ANTHROPIC_API_KEY`, `ANTHROPIC_BASE_URL` |
+| `bedrock` | Any Amazon Bedrock model, through the Converse API | `AWS_REGION`, then `AWS_BEARER_TOKEN_BEDROCK` or `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` (+ `AWS_SESSION_TOKEN`); `BEDROCK_BASE_URL` for a VPC endpoint |
+
+Write a model as `provider:model` to pick its provider, e.g. `bedrock:meta.llama3-3-70b-instruct-v1:0` or
+`anthropic:claude-opus-5-5`. A bare model name goes to `LLM_PROVIDER`, or else to the first provider on, in the order
+azure, openai, anthropic, bedrock.
+
+On a run, **Compare with** sets a baseline run: each item shows the baseline's output and the score change, and the
+**Worse** and **Better** filters list the items that regressed or improved. Experiment scores are also stored as
+scores (source `run:<run name>`), so dashboards and alerts can chart them.
+
+### Playground
+
+The Playground page (module `playground`) tries a prompt on any configured model: write or load the chat messages,
+fill their `{{variables}}`, pick a model, run. **Save as new version** stores the messages as the next version of a
+prompt. With a trace module on, each run is a trace, so its cost shows with the rest. API: `POST /v1/playground`
+`{"template", "variables", "model"}`.
+
+### Review queues
+
+A review queue (module `review`, needs `traces`) holds traces for people to score. A queue names its scores (each 0
+to 1). Add traces with **Add to review** on a trace page, or **Add a sample**: N random traces of a time window,
+optionally only failed or only OK ones. **Review** hands each reviewer the next free trace, held for them 15 minutes,
+so two reviewers never score the same one. Scores are stored with source `review`, beside feedback and the judge.
+
+### Alerts
+
+An alert (module `alerts`) is a rule on any measure a dashboard can show, over the last hour to 90 days: for example
+the `llm_judge` score average below 0.7, cost above $50 in 24 hours, or the log error rate above 5%. Rules are checked
+every `KLEPSYDRA_ALERT_INTERVAL` seconds (default 60). When a rule starts or stops firing, Klepsydra posts to its
+webhooks and emails its addresses through the SMTP settings. **Test** sends a test message and shows the value now.
+Admins manage alerts; members see them. With several replicas each alert is checked by one of them.
+
+A webhook is the URL the chat tool gives you; paste one or more, one per line. Nothing else to set up: the message
+format comes from the URL.
+
+| Service | Where to get the URL |
+|---|---|
+| Slack | App "Incoming Webhooks", add to a channel: `https://hooks.slack.com/services/…` |
+| Discord | Channel settings, Integrations, Webhooks, New: `https://discord.com/api/webhooks/…` |
+| Microsoft Teams | Channel, Workflows, "Post to a channel when a webhook request is received" (or an older Incoming Webhook connector) |
+| Google Chat | Space, Apps & integrations, Webhooks: `https://chat.googleapis.com/v1/spaces/…` |
+| Telegram | A bot from @BotFather, then `https://api.telegram.org/bot<token>/sendMessage?chat_id=<chat>` |
+| ntfy (phone push) | `https://ntfy.sh/<topic>` or your own ntfy server (host starting with `ntfy.`) |
+| Anything else (Mattermost, Rocket.Chat, your own service) | Any URL that accepts a POST of `{"text": ...}` |
+
+### Masking sensitive data
+
+`KLEPSYDRA_MASK` (built-in rules: `email`, `phone`, `card`, `ip`, `secret`, or `all`) and `KLEPSYDRA_MASK_PATTERNS`
+(your own regular expressions, one per line) replace matching text before a span or log line is stored, captured as a
+prompt or sent to the judge. Only string values are masked, so stored JSON stays valid. Off when both are empty.
+`card` masks only numbers that pass the Luhn check, and `phone` only international numbers starting with `+`.
 
 Every item is traced, the judge's reasoning included, so each experiment row links to its full trace. Runs of one
 dataset sit side by side with their mean scores, cost and latency.
@@ -309,17 +386,22 @@ default). `-name` leaves one out.
 | `prompts` | `/v1/prompts` and the Prompts page |
 | `datasets` | `/v1/datasets` and the Datasets page |
 | `experiments` | runs, the LLM judge and the Experiments page; needs `datasets` |
+| `playground` | `/v1/playground` and the Playground page |
+| `review` | review queues and the Review page; needs `traces` |
 | `dashboards` | dashboards, saved cards and roles; needs `traces`, `sessions` or `logs` |
+| `alerts` | alert rules, their checker and the Alerts page; needs `traces`, `sessions` or `logs` |
 | `transfer` | `/admin/export`, `/admin/import`, `/admin/transfer`, `/admin/pull` and the Move data page |
 | `ui` | the web UI at `/`; leave it out to run the API only and build your own front end |
 
 `POST /v1/ingest`, OTLP traces (`POST /v1/traces`), scores and model prices are on whenever `traces`, `sessions` or
 `experiments` is. Sign-in, users, projects
 and API keys are always on. A module that is off has no API routes (they answer 404) and no menu entry. Links into it
-read as plain text.
+read as plain text. A module that is off also runs nothing in the background.
 
-ClickHouse is contacted only if a module needs it, which is any of them except `prompts`, `datasets` and `ui`. So
-`KLEPSYDRA_MODULES=prompts,datasets,ui` runs on Postgres alone. Remove the `clickhouse` service and its `depends_on`
+Everything else is off until configured: model providers, masking, alert emails (SMTP), shared live updates.
+
+ClickHouse is contacted only if a module needs it, which is any of them except `prompts`, `datasets`, `playground`
+and `ui`. So `KLEPSYDRA_MODULES=prompts,datasets,playground,ui` runs on Postgres alone. Remove the `clickhouse` service and its `depends_on`
 from `docker-compose.yml` for that.
 
 ```yaml
@@ -362,6 +444,14 @@ user's projects.
 | GET, POST | `/v1/datasets/{name}/runs` | experiment runs with mean scores, cost, latency / create a run |
 | GET | `/v1/runs/{id}` | run items with outputs and scores |
 | POST | `/v1/runs/{id}/items` | `{"item_id", "trace_id", "output", "scores": {"name": number}}` |
+| POST | `/v1/playground` | `{"template", "variables", "model", "prompt"}`: one model call; `{output, model, input_tokens, output_tokens, latency_s, trace_id}` |
+| GET, POST | `/v1/review` | review queues with counts / create `{"name", "scores": [...]}` |
+| POST | `/v1/review/{id}/items` | `{"trace_ids": [...]}` and/or `{"sample": n, "hours", "status": "error\|ok"}` |
+| POST | `/v1/review/{id}/next` | the signed-in reviewer's next trace, `{"trace_id"}` (null when none is left) |
+| POST | `/v1/review/{id}/items/{trace_id}` | `{"scores": {"name": 0..1}, "comment"}` or `{"skip": true}` |
+| GET, POST | `/v1/alerts` | alerts / create (admins or a project API key): `{"name", "query": {"source", "measure", "hours", "filters"}, "op": "<\|>", "threshold", "webhook", "emails", "enabled"}` |
+| PUT, DELETE | `/v1/alerts/{id}` | change / delete (admins or a project API key) |
+| POST | `/v1/alerts/{id}/test` | the value now, and a test message (admins or a project API key) |
 | GET, POST | `/v1/models` | model prices (USD per 1M tokens): `input_per_mtok`, `cached_input_per_mtok`, `output_per_mtok` |
 | POST | `/v1/models/recompute` | reprice the project's stored spans; runs in the background |
 | PUT | `/admin/projects/{id}` | `{"retention_days", "judge_sample_rate", "judge_criteria", "judge_model"}`: replaces the settings |
@@ -376,6 +466,9 @@ optional. Any language can send them, or use OpenTelemetry.
 ## Test
 
 ```sh
+cd server && cargo test                                  # server unit tests: providers, AWS signing, masking, alerts
+python sdk/python/tests/test_wrap.py                     # the SDK's OpenAI / Anthropic wrapper, no network
+node sdk/typescript/test.mjs                             # the Node.js SDK, no network
 KLEPSYDRA_HOST=http://127.0.0.1:3000 KLEPSYDRA_ADMIN_TOKEN=... python tests/e2e_test.py   # needs langgraph installed
 ```
 
@@ -410,15 +503,16 @@ version differ. PyPI never accepts the same version twice.
 - Session and run aggregates are computed on read (`FINAL` in ClickHouse); add rollups at very large scale.
 - The ClickHouse table is created at startup with `CREATE TABLE IF NOT EXISTS`; schema changes will need migrations.
 - A revoked API key keeps working for up to a minute on the other server replicas (each caches keys for 60 s).
-- The online judge's own model calls are not traced, so their cost shows nowhere.
-- Scores are not part of exports; a *Move* deletes the source's scores with its traces.
+- The online judge's model call is a span inside the trace it grades, so a judged trace's cost includes the judge's.
+- Bedrock takes static AWS keys from the environment (or a Bedrock API key), not instance or task roles.
+- The SDK wrappers trace `create` calls only: Anthropic's `messages.stream()` helper and OpenAI's `.with_response()`
+  are not traced. A streamed call is sent when its stream is read to the end or closed.
 - A password an admin sets (for a new user or as a reset) is temporary: at the next sign-in the user must choose a new one before anything else works. Apart from that, users change their password only through "Create one or reset it", which needs SMTP.
 - Transfers run inside the request. A very large one is limited by the proxy's timeout, so for those use export, then import.
-- Live updates (`/v1/live`) reach only browsers connected to the replica that received the data; with several server replicas, pages miss the others' writes.
+- Live updates reach only the browsers on the replica that received the data, unless `KLEPSYDRA_LIVE_SHARED=true`.
 - Paged lists show page 1 live; deep pages use `OFFSET`, so page 50,000 of traces is slower than page 1.
 - Docker logs over GELF go to one project, the one in `KLEPSYDRA_GELF_PROJECT`.
-- Dashboard diagrams read traces, scores on traces and logs; experiment run scores are not a source yet. A change an
-  admin makes to a role dashboard does not reach users who already have their own copy.
+- A change an admin makes to a role dashboard does not reach users who already have their own copy.
 - `run_experiment` runs an async task with `asyncio.run` in its worker threads, so each item gets its own event loop.
 
 ## Licence

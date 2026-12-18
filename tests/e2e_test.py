@@ -287,6 +287,30 @@ try:
 except urllib.error.HTTPError as e:
     assert e.code == 401
 
+# 15. playground, alerts and review queues (each only when its module is on)
+mods = _request("GET", "/auth/config")["modules"]
+if "playground" in mods and _request("GET", "/v1/llm")["configured"]:
+    r = _request("POST", "/v1/playground", {"template": [{"role": "user", "content": "Capital of {{c}}?"}],
+                                            "variables": {"c": "France"}, "model": "mock-model"})
+    assert r["output"] and r["trace_id"], r
+if "alerts" in mods:
+    a = _request("POST", "/v1/alerts", {"name": "cost", "query": {"source": "traces", "measure": "cost", "hours": 24},
+                                        "op": ">", "threshold": 1e9})
+    assert _request("POST", f"/v1/alerts/{a['id']}/test", {})["value"] is not None
+    assert [x["name"] for x in _request("GET", "/v1/alerts")] == ["cost"]
+    try:
+        _request("POST", "/v1/alerts", {"name": "bad", "query": {"source": "traces", "measure": "nope"}, "op": ">", "threshold": 1})
+        raise AssertionError("bad measure accepted")
+    except klepsydra.KlepsydraError:
+        pass
+    _request("DELETE", f"/v1/alerts/{a['id']}")
+if "review" in mods:
+    q = _request("POST", "/v1/review", {"name": "qa", "scores": ["correct"]})
+    assert _request("POST", f"/v1/review/{q['id']}/items", {"trace_ids": [root["trace_id"]], "sample": 5})["added"] >= 1
+    assert _request("POST", f"/v1/review/{q['id']}/items", {"trace_ids": [root["trace_id"]]})["added"] == 0  # no duplicates
+    assert next(x for x in _request("GET", "/v1/review") if x["id"] == q["id"])["pending"] >= 1
+    _request("DELETE", f"/v1/review/{q['id']}")
+
 # 5. tenant isolation: a second project sees none of it
 other = admin_new_project("other")
 req = urllib.request.Request(HOST + "/v1/traces", headers={"Authorization": "Bearer " + other})

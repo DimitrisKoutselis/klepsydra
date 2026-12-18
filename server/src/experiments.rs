@@ -1,8 +1,8 @@
 //! Server-side experiments: run a registry prompt over a dataset with the configured model, then score each output
 //! by exact match, contains, or an LLM judge. Every item becomes a trace, so its cost and latency show like any other.
-//! The model is an OpenAI-compatible endpoint (LLM_BASE_URL) or Azure OpenAI (AZURE_OPENAI_ENDPOINT).
+//! The model comes from any provider llm.rs supports.
 
-use crate::{auth::Project, bad, ch, internal, ApiError, AppState, R};
+use crate::{auth::Project, bad, ch, internal, llm::{chat, Llm, Reply}, ApiError, AppState, R};
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -11,88 +11,13 @@ use axum::{
 use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 use uuid::Uuid;
 
-const LLM_TIMEOUT: Duration = Duration::from_secs(180);
 const CONCURRENCY: usize = 4;
 pub const SCORERS: [&str; 3] = ["exact_match", "contains", "llm_judge"];
 const DEFAULT_CRITERIA: &str = "Is the output correct, and does it fully answer the input? \
 When an expected output is given, judge the output against it: the meaning must match, the wording may differ.";
-
-pub struct Llm {
-    azure: bool,
-    base: String,
-    key: Option<String>,
-    api_version: String,
-    pub default_model: Option<String>,
-}
-
-fn env(k: &str) -> Option<String> {
-    std::env::var(k).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
-}
-
-impl Llm {
-    /// Azure OpenAI when AZURE_OPENAI_ENDPOINT is set, else any OpenAI-compatible LLM_BASE_URL; None turns UI runs and
-    /// the judge off.
-    pub fn from_env() -> Option<Self> {
-        let default_model = env("LLM_DEFAULT_MODEL");
-        if let Some(endpoint) = env("AZURE_OPENAI_ENDPOINT") {
-            return Some(Llm {
-                azure: true,
-                base: endpoint.trim_end_matches('/').into(),
-                key: Some(env("AZURE_OPENAI_API_KEY").expect("AZURE_OPENAI_API_KEY is required with AZURE_OPENAI_ENDPOINT")),
-                api_version: env("OPENAI_API_VERSION").unwrap_or_else(|| "2024-10-21".into()),
-                default_model,
-            });
-        }
-        env("LLM_BASE_URL").map(|base| Llm {
-            azure: false,
-            base: base.trim_end_matches('/').into(),
-            key: env("LLM_API_KEY"), // optional: local servers such as Ollama take none
-            api_version: String::new(),
-            default_model,
-        })
-    }
-}
-
-pub struct Reply {
-    text: String,
-    model: String,
-    input_tokens: Option<u32>,
-    cached_input_tokens: Option<u32>,
-    output_tokens: Option<u32>,
-}
-
-/// One chat completion. `model` is the model name, or the deployment name on Azure.
-async fn chat(st: &AppState, llm: &Llm, model: &str, messages: &Value) -> Result<Reply, String> {
-    let req = if llm.azure {
-        st.http.post(format!("{}/openai/deployments/{model}/chat/completions?api-version={}", llm.base, llm.api_version))
-            .header("api-key", llm.key.as_deref().unwrap_or_default())
-            .json(&json!({ "messages": messages }))
-    } else {
-        let r = st.http.post(format!("{}/chat/completions", llm.base)).json(&json!({ "model": model, "messages": messages }));
-        match &llm.key {
-            Some(k) => r.bearer_auth(k),
-            None => r,
-        }
-    };
-    let resp = req.timeout(LLM_TIMEOUT).send().await.map_err(|e| format!("model call failed: {e}"))?;
-    let status = resp.status();
-    let body: Value = resp.json().await.map_err(|e| format!("model returned no JSON ({status}): {e}"))?;
-    if !status.is_success() {
-        return Err(format!("model error {status}: {}", body["error"]["message"].as_str().unwrap_or(&body.to_string())));
-    }
-    let text = body["choices"][0]["message"]["content"].as_str().ok_or("model reply has no content")?.to_string();
-    let tok = |k: &str| body["usage"][k].as_u64().map(|n| n as u32);
-    Ok(Reply {
-        text,
-        model: body["model"].as_str().unwrap_or(model).to_string(),
-        input_tokens: tok("prompt_tokens"),
-        cached_input_tokens: body["usage"]["prompt_tokens_details"]["cached_tokens"].as_u64().map(|n| n as u32),
-        output_tokens: tok("completion_tokens"),
-    })
-}
 
 /// Names of the {{variables}} in a text, in order of first use.
 fn var_names(text: &str, out: &mut Vec<String>) {
@@ -128,7 +53,7 @@ fn as_text(v: &Value) -> String {
 
 /// The chat messages for one dataset item. An object input fills variables by key; any other input fills the
 /// template's only variable. `{{input}}` is always the whole input.
-fn render(template: &Value, input: &Value) -> Result<Value, String> {
+pub(crate) fn render(template: &Value, input: &Value) -> Result<Value, String> {
     let msgs: Vec<(String, String)> = match template {
         Value::String(s) => vec![("user".into(), s.clone())],
         Value::Array(a) => a.iter().map(|m| (m["role"].as_str().unwrap_or("user").to_string(), as_text(&m["content"]))).collect(),
@@ -180,13 +105,13 @@ async fn judge(st: &AppState, llm: &Llm, model: &str, criteria: &str, input: &Va
 
 pub async fn llm_info(_: Project, State(st): State<AppState>) -> R {
     Ok(Json(match &st.llm {
-        Some(l) => json!({ "configured": true, "provider": if l.azure { "azure" } else { "openai" }, "default_model": l.default_model }),
+        Some(l) => json!({ "configured": true, "provider": l.name(), "providers": l.names(), "default_model": l.default_model }),
         None => json!({ "configured": false }),
     }))
 }
 
 fn need_llm(st: &AppState) -> Result<Arc<Llm>, ApiError> {
-    st.llm.clone().ok_or_else(|| bad("no model is configured on the server: set LLM_BASE_URL or AZURE_OPENAI_ENDPOINT"))
+    st.llm.clone().ok_or_else(|| bad("no model is configured on the server: set LLM_PROVIDER (or LLM_BASE_URL / AZURE_OPENAI_ENDPOINT)"))
 }
 
 fn pick_model(llm: &Llm, model: Option<String>) -> Result<String, ApiError> {
@@ -215,12 +140,13 @@ pub async fn judge_one(_: Project, State(st): State<AppState>, Json(b): Json<Jud
 
 /// Online evaluation: the judge grades a sample of the project's finished traces (projects.judge_sample_rate), in the
 /// background, as each root span arrives. The score is named llm_judge, its comment is the judge's reason.
-/// shortcut: the judge's own model call is not traced, so its cost shows nowhere; add it as a span if that matters.
+/// The judge's own model call becomes a span under the graded trace's root, so its cost counts.
 pub(crate) async fn judge_live(st: &AppState, p: Uuid, spans: &[ch::SpanIn]) {
     let Some(llm) = st.llm.clone() else { return };
     // finished roots with an output, not experiment items (those are scored by their run)
     let roots: Vec<&ch::SpanIn> = spans.iter().filter(|s| s.parent_id.is_none() && s.end_time.is_some() && s.output.is_some()
-        && !s.name.starts_with("experiment:") && !s.metadata.as_ref().is_some_and(|m| m.get("run_id").is_some())).collect();
+        && !s.name.starts_with("experiment:")
+        && !s.metadata.as_ref().is_some_and(|m| m.get("run_id").is_some() || m.get("klepsydra_playground").is_some())).collect();
     if roots.is_empty() {
         return;
     }
@@ -239,13 +165,27 @@ pub(crate) async fn judge_live(st: &AppState, p: Uuid, spans: &[ch::SpanIn]) {
             continue;
         }
         let (st, llm, model, criteria) = (st.clone(), llm.clone(), model.clone(), criteria.clone());
-        let (trace, input, output) = (r.trace_id, r.input.clone().unwrap_or(Value::Null), as_text(r.output.as_ref().unwrap()));
+        let (trace, root, input, output) = (r.trace_id, r.id, r.input.clone().unwrap_or(Value::Null), as_text(r.output.as_ref().unwrap()));
         tokio::spawn(async move {
+            let t0 = Utc::now();
             match judge(&st, &llm, &model, &criteria, &input, &output, None).await {
-                // the trace id doubles as the score id: one online judge score per trace
-                Ok((score, reason, ..)) => if let Err(e) = crate::scores::store(&st, p, trace, trace, None, "llm_judge", score, &reason, "judge").await {
-                    eprintln!("online judge: cannot store the score: {}", e.1);
-                },
+                Ok((score, reason, messages, r)) => {
+                    // the trace id doubles as the score id: one online judge score per trace
+                    if let Err(e) = crate::scores::store(&st, p, trace, trace, None, "llm_judge", score, &reason, "judge").await {
+                        eprintln!("online judge: cannot store the score: {}", e.1);
+                    }
+                    // a fixed span id per trace, so a root sent twice does not add a second judge span
+                    let span = ch::SpanIn {
+                        id: Uuid::from_u128(trace.as_u128() ^ 0x6a75_6467_6500), trace_id: trace, parent_id: Some(root),
+                        kind: Some("generation".into()), name: "llm_judge".into(), model: Some(r.model), input: Some(messages),
+                        output: Some(json!({ "score": score, "reason": reason })), metadata: Some(json!({ "klepsydra_capture": false })),
+                        start_time: t0, end_time: Some(Utc::now()), input_tokens: r.input_tokens,
+                        cached_input_tokens: r.cached_input_tokens, output_tokens: r.output_tokens, ..Default::default()
+                    };
+                    if let Err(e) = ch::write_spans(&st, p, &[span]).await {
+                        eprintln!("online judge: cannot store its span: {}", e.1);
+                    }
+                }
                 Err(e) => eprintln!("online judge, trace {trace}: {e}"),
             }
         });
@@ -409,6 +349,7 @@ async fn run_item(st: &AppState, llm: &Llm, plan: &Plan, item: Uuid, input: Valu
         start_time: started, end_time: Some(Utc::now()), ..Default::default()
     });
     ch::store_spans(st, plan.project, &spans).await.map_err(|e| e.1)?;
+    crate::scores::store_run(st, plan.project, trace, &plan.name, &scores).await.map_err(|e| e.1)?;
     sqlx::query(
         "insert into run_items (run_id, item_id, trace_id, output, scores) values ($1, $2, $3, $4, $5)
          on conflict (run_id, item_id) do update set trace_id = excluded.trace_id, output = excluded.output, scores = excluded.scores",
