@@ -19,6 +19,8 @@ def handle(question): ...
 with klepsydra.session("chat-42", user_id="u1"):
     handle("hi")
 
+client = klepsydra.wrap(OpenAI())       # or Anthropic(): every chat call is traced, without LangChain
+
 p = klepsydra.get_prompt("qa", label="production")    # prompt registry, cached 60 s
 klepsydra.run_experiment("capitals", task=handle, evaluators=[klepsydra.exact_match])
 ```

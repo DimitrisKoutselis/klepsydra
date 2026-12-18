@@ -37,7 +37,7 @@ from uuid import uuid4
 __all__ = [
     "init", "observe", "span", "session", "flush", "get_prompt", "create_prompt", "Prompt",
     "create_dataset", "add_dataset_items", "run_experiment", "exact_match", "contains", "llm_judge", "KlepsydraError",
-    "LogHandler", "score", "current_trace_id",
+    "LogHandler", "score", "current_trace_id", "wrap",
 ]
 
 log = logging.getLogger("klepsydra")
@@ -500,3 +500,6 @@ def llm_judge(criteria: str | None = None, model: str | None = None):
                                               "expected_output": _clean(expected), "model": model,
                                               "criteria": criteria})["score"]
     return llm_judge
+
+
+from .wrap import wrap  # noqa: E402  (after the span helpers it uses)

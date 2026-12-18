@@ -2,16 +2,21 @@
 //! Spans live in ClickHouse (ch.rs); tenants, users, prompts and datasets in Postgres, which builds those
 //! JSON responses itself (json_agg / to_jsonb), so the server holds no row structs.
 
+mod alerts;
 mod auth;
 mod ch;
 mod dashboards;
 mod experiments;
 mod gelf;
 mod live;
+mod llm;
 mod logs;
+mod mask;
 mod modules;
 mod otlp;
+mod playground;
 mod retention;
+mod review;
 mod scores;
 mod transfer;
 
@@ -44,7 +49,7 @@ pub struct AppState {
     // replica stops working there within that time; this replica drops it at once.
     keys: Arc<RwLock<HashMap<String, (Uuid, std::time::Instant)>>>,
     // the model for server-side experiments and the LLM judge; None when not configured
-    llm: Option<Arc<experiments::Llm>>,
+    llm: Option<Arc<llm::Llm>>,
     // "something changed in project X": fans out to every open UI through /v1/live
     events: tokio::sync::broadcast::Sender<live::Change>,
 }
@@ -62,11 +67,13 @@ async fn main() {
 
     let admin_hash = std::env::var("KLEPSYDRA_ADMIN_TOKEN").ok().filter(|t| !t.is_empty()).map(|t| sha(&t));
     eprintln!("sign-in method: {} (self sign-up: {})", auth.method, auth.signup());
-    let llm = experiments::Llm::from_env().map(Arc::new);
+    let llm = llm::Llm::from_env().map(Arc::new);
     eprintln!("modules: {}", modules::M.list().join(", "));
-    eprintln!("experiment model: {}", if llm.is_some() { "configured" } else { "off (set LLM_BASE_URL or AZURE_OPENAI_ENDPOINT)" });
+    eprintln!("model providers: {}", llm.as_ref().map_or("off (set LLM_BASE_URL, AZURE_OPENAI_ENDPOINT, ANTHROPIC_API_KEY or AWS_REGION + keys)".into(), |l| l.names().join(", ")));
     let st = AppState { db, ch, http, auth, admin_hash, keys: Default::default(), llm, events: tokio::sync::broadcast::channel(1024).0 };
 
+    live::listen(st.clone()).await;
+    alerts::start(st.clone());
     if modules::M.on("logs") {
         gelf::start(st.clone()).await;
     }
@@ -134,9 +141,11 @@ async fn main() {
             .route("/v1/datasets/{name}", get(get_dataset))
             .route("/v1/datasets/{name}/items", post(add_dataset_items));
     }
+    if m.on("experiments") || m.on("playground") {
+        app = app.route("/v1/llm", get(experiments::llm_info));
+    }
     if m.on("experiments") {
         app = app
-            .route("/v1/llm", get(experiments::llm_info))
             .route("/v1/judge", post(experiments::judge_one))
             .route("/v1/datasets/{name}/experiments", post(experiments::start))
             .route("/v1/datasets/{name}/runs", get(list_runs).post(create_run))
@@ -153,6 +162,9 @@ async fn main() {
     }
     let app = app
         .merge(dashboards::routes())
+        .merge(alerts::routes())
+        .merge(review::routes())
+        .merge(playground::routes())
         .layer(DefaultBodyLimit::max(20 * 1024 * 1024))
         .with_state(st);
 
@@ -566,18 +578,22 @@ async fn add_run_item(Project(p): Project, State(st): State<AppState>, Path(id):
         return Err(bad("scores must map names to numbers"));
     }
     // The item must belong to the run's own dataset, which must belong to this tenant.
-    let n = sqlx::query(
+    let run: Option<String> = sqlx::query_scalar(
         r#"insert into run_items (run_id, item_id, trace_id, output, scores)
            select r.id, i.id, $4, $5, $6 from runs r
            join datasets d on d.id = r.dataset_id and d.project_id = $1
            join dataset_items i on i.id = $3 and i.dataset_id = r.dataset_id
            where r.id = $2
-           on conflict (run_id, item_id) do update set trace_id = excluded.trace_id, output = excluded.output, scores = excluded.scores"#,
+           on conflict (run_id, item_id) do update set trace_id = excluded.trace_id, output = excluded.output, scores = excluded.scores
+           returning (select name from runs where id = $2)"#,
     )
-    .bind(p).bind(id).bind(b.item_id).bind(b.trace_id).bind(&b.output).bind(Value::Object(b.scores))
-    .execute(&st.db).await?.rows_affected();
-    if n == 0 {
+    .bind(p).bind(id).bind(b.item_id).bind(b.trace_id).bind(&b.output).bind(Value::Object(b.scores.clone()))
+    .fetch_optional(&st.db).await?;
+    let Some(run) = run else {
         return Err(ApiError(StatusCode::NOT_FOUND, "run or dataset item not found".into()));
+    };
+    if let Some(trace) = b.trace_id.filter(|_| modules::M.clickhouse()) {
+        scores::store_run(&st, p, trace, &run, &b.scores).await?;
     }
     st.live(p, "run", Some(id));
     Ok(Json(json!({ "ok": true })))
