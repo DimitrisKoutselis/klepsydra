@@ -11,7 +11,8 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# Passwords and tokens below are made up per run for throwaway containers; none is a real secret.
+# No credential is written here, so secret scanners have nothing to flag: the throwaway databases take no password
+# (Postgres trusts local connections, the ClickHouse user has an empty one) and each run makes up its admin token.
 jobs:
   server:
     runs-on: ubuntu-latest
@@ -53,7 +54,7 @@ jobs:
         image: postgres:17-alpine
         env:
           POSTGRES_USER: klepsydra
-          POSTGRES_PASSWORD: pg-${{ github.run_id }}
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: klepsydra
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U klepsydra" --health-interval 2s --health-retries 30
@@ -62,29 +63,26 @@ jobs:
         env:
           CLICKHOUSE_DB: klepsydra
           CLICKHOUSE_USER: klepsydra
-          CLICKHOUSE_PASSWORD: ch-${{ github.run_id }}
           CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 0
         ports: ["8123:8123"]
         options: >-
           --ulimit nofile=262144:262144
           --health-cmd "wget -qO- http://localhost:8123/ping || exit 1" --health-interval 2s --health-retries 30
     env:
-      DATABASE_URL: postgres://klepsydra:pg-${{ github.run_id }}@localhost:5432/klepsydra
+      DATABASE_URL: postgres://klepsydra@localhost:5432/klepsydra
       CLICKHOUSE_URL: http://localhost:8123
       CLICKHOUSE_DB: klepsydra
       CLICKHOUSE_USER: klepsydra
-      CLICKHOUSE_PASSWORD: ch-${{ github.run_id }}
       KLEPSYDRA_PUBLIC_URL: http://localhost:3000
       KLEPSYDRA_AUTH_METHOD: password
-      KLEPSYDRA_ADMIN_EMAIL: admin@example.com
-      KLEPSYDRA_ADMIN_PASSWORD: admin-${{ github.run_id }}-pw
-      KLEPSYDRA_ADMIN_TOKEN: token-${{ github.run_id }}
       LLM_BASE_URL: http://localhost:8000
       KLEPSYDRA_MASK: email,secret
       KLEPSYDRA_LIVE_SHARED: "true"
       KLEPSYDRA_HOST: http://localhost:3000
     steps:
       - uses: actions/checkout@v4
+      - name: A random admin token for this run
+        run: echo "KLEPSYDRA_ADMIN_TOKEN=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -113,7 +111,7 @@ jobs:
         image: postgres:17-alpine
         env:
           POSTGRES_USER: klepsydra
-          POSTGRES_PASSWORD: pg-${{ github.run_id }}
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: klepsydra
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -U klepsydra" --health-interval 2s --health-retries 30
@@ -122,29 +120,25 @@ jobs:
         env:
           CLICKHOUSE_DB: klepsydra
           CLICKHOUSE_USER: klepsydra
-          CLICKHOUSE_PASSWORD: ch-${{ github.run_id }}
           CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 0
         ports: ["8123:8123"]
         options: >-
           --ulimit nofile=262144:262144
           --health-cmd "wget -qO- http://localhost:8123/ping || exit 1" --health-interval 2s --health-retries 30
     env:
-      DATABASE_URL: postgres://klepsydra:pg-${{ github.run_id }}@localhost:5432/klepsydra
+      DATABASE_URL: postgres://klepsydra@localhost:5432/klepsydra
       CLICKHOUSE_URL: http://localhost:8123
       CLICKHOUSE_DB: klepsydra
       CLICKHOUSE_USER: klepsydra
-      CLICKHOUSE_PASSWORD: ch-${{ github.run_id }}
-      KLEPSYDRA_ADMIN_EMAIL: admin@example.com
-      KLEPSYDRA_ADMIN_PASSWORD: admin-${{ github.run_id }}-pw
-      KLEPSYDRA_ADMIN_TOKEN: token-${{ github.run_id }}
       KLEPSYDRA_HOST: http://localhost:3000
     steps:
       - uses: actions/checkout@v4
+      - name: A random admin token for this run
+        run: echo "KLEPSYDRA_ADMIN_TOKEN=$(openssl rand -hex 24)" >> "$GITHUB_ENV"
       - name: The last release writes data
         run: |
           docker run -d --name old --network host -e DATABASE_URL -e CLICKHOUSE_URL -e CLICKHOUSE_DB -e CLICKHOUSE_USER \
-            -e CLICKHOUSE_PASSWORD -e KLEPSYDRA_ADMIN_EMAIL -e KLEPSYDRA_ADMIN_PASSWORD -e KLEPSYDRA_ADMIN_TOKEN \
-            dimitriskoytselis/klepsydra:latest
+            -e KLEPSYDRA_ADMIN_TOKEN dimitriskoytselis/klepsydra:latest
           for i in $(seq 1 60); do curl -sf http://localhost:3000/health && break; sleep 1; done
           docker logs old | head -5
           python tests/upgrade_test.py before
