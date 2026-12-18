@@ -250,7 +250,9 @@ An alert (module `alerts`) is a rule on any measure a dashboard can show, over t
 the `llm_judge` score average below 0.7, cost above $50 in 24 hours, or the log error rate above 5%. Rules are checked
 every `KLEPSYDRA_ALERT_INTERVAL` seconds (default 60). When a rule starts or stops firing, Klepsydra posts to its
 webhooks and emails its addresses through the SMTP settings. **Test** sends a test message and shows the value now.
-Admins manage alerts; members see them. With several replicas each alert is checked by one of them.
+Admins manage alerts; members see them. With several replicas each alert is checked by one of them. **New alert** starts from a
+template if you like: cost spike, error rate up, slow answers, app went quiet, judge score dropped, users unhappy, token
+surge, log errors. Each fills in a common rule, which you then adjust.
 
 A webhook is the URL the chat tool gives you; paste one or more, one per line. Nothing else to set up: the message
 format comes from the URL.
