@@ -57,6 +57,7 @@ async fn batches(st: AppState, project: Uuid, mut rx: mpsc::Receiver<LogRow>) {
 async fn read_udp(sock: tokio::net::UdpSocket, tx: mpsc::Sender<LogRow>) {
     let mut buf = vec![0u8; 65536];
     // chunked messages: id -> (first seen, parts)
+    #[allow(clippy::type_complexity)]
     let mut chunks: HashMap<[u8; 8], (Instant, Vec<Option<Vec<u8>>>)> = HashMap::new();
     loop {
         let Ok((n, _)) = sock.recv_from(&mut buf).await else { continue };

@@ -135,8 +135,11 @@ fn step(secs: u64) -> u64 {
     [60, 300, 900, 3600, 10800, 21600, 86400, 604800].into_iter().find(|s| secs / s <= 120).unwrap_or(604800)
 }
 
+/// ClickHouse query parameters: (name, value).
+pub(crate) type Params = Vec<(&'static str, String)>;
+
 /// The SQL and parameters for one diagram.
-pub(crate) fn build(p: Uuid, q: &Spec) -> Result<(String, Vec<(&'static str, String)>, Option<u64>), ApiError> {
+pub(crate) fn build(p: Uuid, q: &Spec) -> Result<(String, Params, Option<u64>), ApiError> {
     let (table, col, extra) = source(&q.source).ok_or_else(|| bad("unknown source"))?;
     let mods = &*crate::modules::M;
     if !(if q.source == "logs" { mods.on("logs") } else { mods.spans() }) {
