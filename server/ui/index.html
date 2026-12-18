@@ -106,6 +106,8 @@
   .hook-help { border: 1px solid var(--seam-2); border-radius: 8px; padding: 10px 12px; font-size: 13px; display: grid; gap: 8px; }
   .hook-help ol { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
   .form-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+  .stack { display: grid; gap: 12px; }
+  .pg-msg { display: grid; gap: 6px; }
   .check { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--soft); white-space: nowrap; cursor: pointer; }
   /* multi-select: a select-looking trigger that opens a searchable checklist */
   .ms { position: relative; min-width: 180px; }
@@ -1671,7 +1673,7 @@ const views = {
       fact('Tokens in / out', `${fmtTok(sum('input_tokens'))} / ${fmtTok(sum('output_tokens'))}`),
       fact('Cost', costs.length ? fmtCost(sum('cost')) : costOf(null, sum('input_tokens') + sum('output_tokens'))),
     ].join('')}</dl>`;
-    const scorePanel = `<section class="panel" aria-label="Scores">
+    const scorePanel = `<section class="panel" aria-label="Scores" style="margin-top:16px">
       <div class="panel-head"><h2>Scores</h2><span class="muted" style="font-size:12px">User feedback, reviews and the online judge. Add one to annotate this trace.</span></div>
       ${scores.length ? table({ rows: scores, cols: [
         { h: 'Name', v: x => `<span class="mono">${esc(x.name)}</span>` },
@@ -2020,9 +2022,9 @@ const views = {
         actions: prompts.length ? `<label class="field" style="min-width:220px"><span>Load a prompt</span><select id="pgLoad"><option value="">Pick a prompt…</option>${
           prompts.map(x => `<option ${x.name === pg.prompt ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : '',
       }) + `<div class="split"><section class="panel"><div class="panel-head"><h2>Messages</h2>${pg.prompt ? `<span class="tag">${esc(pg.prompt)}${pg.version ? ' v' + pg.version : ''}</span>` : ''}</div>
-        <div class="panel-body stack">${pg.messages.map((m, i) => `<div class="pg-msg" data-i="${i}"><div class="form-row">
+        <div class="panel-body stack">${pg.messages.map((m, i) => `<div class="pg-msg" data-i="${i}"><div class="form-row" style="align-items:center">
             <select data-role="${i}" aria-label="Role">${['system', 'user', 'assistant'].map(r => `<option ${r === m.role ? 'selected' : ''}>${r}</option>`).join('')}</select>
-            <button class="btn ghost sm end" data-del="${i}" aria-label="Remove message ${i + 1}">Remove</button></div>
+            <button class="btn ghost sm" style="margin-left:auto" data-del="${i}" aria-label="Remove message ${i + 1}">Remove</button></div>
             <textarea data-content="${i}" rows="${Math.min(12, Math.max(3, m.content.split('\n').length + 1))}" aria-label="Message ${i + 1}" placeholder="Text; {{name}} is a variable">${esc(m.content)}</textarea></div>`).join('')}
           <div class="form-row"><button class="btn sm" id="pgAdd">${icon('plus')}Add message</button></div></div></section>
         <section class="panel"><div class="panel-head"><h2>Run</h2></div><form class="panel-body stack" id="pgRun">
