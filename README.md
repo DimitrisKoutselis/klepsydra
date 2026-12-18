@@ -5,7 +5,9 @@
   </picture>
 </p>
 
+[![CI](https://github.com/DimitrisKoutselis/klepsydra/actions/workflows/ci.yml/badge.svg)](https://github.com/DimitrisKoutselis/klepsydra/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/klepsydra)](https://pypi.org/project/klepsydra/)
+[![npm](https://img.shields.io/npm/v/klepsydra)](https://www.npmjs.com/package/klepsydra)
 [![Docker Hub](https://img.shields.io/docker/v/dimitriskoytselis/klepsydra?label=docker&sort=semver)](https://hub.docker.com/r/dimitriskoytselis/klepsydra)
 
 Self-hosted, multi-tenant LLM observability: traces, sessions, token cost, prompt registry, datasets and experiments.
@@ -110,10 +112,10 @@ client.chat.completions.create(model="gpt-4o-mini", messages=[...])   # a genera
 ```
 
 Calls nest under the span open at the time (`@observe`, `span()`), streamed calls included. From Node.js, the
-dependency-free SDK in `sdk/typescript` does the same:
+dependency-free SDK (`npm install klepsydra`, source in `sdk/typescript`) does the same:
 
 ```js
-import * as klepsydra from './sdk/typescript/index.mjs';
+import * as klepsydra from 'klepsydra';
 klepsydra.init();                                   // KLEPSYDRA_HOST, KLEPSYDRA_API_KEY
 const openai = klepsydra.wrap(new OpenAI());
 await klepsydra.span('answer', async (s) => { s.output = await work(); return s.output; });
@@ -470,7 +472,13 @@ cd server && cargo test                                  # server unit tests: pr
 python sdk/python/tests/test_wrap.py                     # the SDK's OpenAI / Anthropic wrapper, no network
 node sdk/typescript/test.mjs                             # the Node.js SDK, no network
 KLEPSYDRA_HOST=http://127.0.0.1:3000 KLEPSYDRA_ADMIN_TOKEN=... python tests/e2e_test.py   # needs langgraph installed
+python tests/upgrade_test.py before    # against the last release; then start this build on the same databases and:
+python tests/upgrade_test.py after     # the old data, key and prompt must still be there
 ```
+
+CI (`.github/workflows/ci.yml`) runs all of these on every pull request and every push to `develop` and `main`:
+clippy with warnings as errors, the unit tests, both SDKs on their oldest supported versions, the UI script, the e2e
+test against Postgres, ClickHouse and `tests/mock_llm.py`, and the upgrade from the image tagged `latest`.
 
 `tests/auth_test.py` tests the method the server runs, so run it once per `KLEPSYDRA_AUTH_METHOD`
 (`password`, `otp`, `azure`). Start the server with SMTP pointing at [Mailpit](https://mailpit.axllent.org) (`SMTP_TLS=none`, port 1025), and `AZURE_AUTHORITY` pointing at
@@ -488,20 +496,36 @@ On Windows with Podman, use `127.0.0.1`, not `localhost`: connections to `::1` c
 
 ## Release
 
-Bump the version in `sdk/python/pyproject.toml` and `server/Cargo.toml`, merge to `main`, then tag it:
+Bump the version in `server/Cargo.toml` (and `Cargo.lock`), `sdk/python/pyproject.toml`, `sdk/typescript/package.json`
+and the image pin in this README, merge to `main`, then tag it:
 
 ```sh
-git tag v0.1.2 && git push origin v0.1.2
+git tag v1.2.3 && git push origin v1.2.3
 ```
 
-The tag publishes the SDK to [PyPI](https://pypi.org/project/klepsydra/) and the image to
-[Docker Hub](https://hub.docker.com/r/dimitriskoytselis/klepsydra). The PyPI job fails if the tag and the pyproject
-version differ. PyPI never accepts the same version twice.
+The tag publishes the image to [Docker Hub](https://hub.docker.com/r/dimitriskoytselis/klepsydra), the Python SDK to
+[PyPI](https://pypi.org/project/klepsydra/) and the Node SDK to [npm](https://www.npmjs.com/package/klepsydra) (needs
+the `NPM_TOKEN` secret). The PyPI and npm jobs fail if the tag and the package version differ; neither registry
+accepts the same version twice.
+
+## Versioning
+
+Klepsydra follows [semantic versioning](https://semver.org). From 1.0.0 on, these are the public interface, and a
+minor or patch release never breaks them:
+
+- the HTTP API under `/v1` and `/admin`, and OTLP and GELF intake;
+- the environment variables and module names in `docker-compose.yml` and `.env.example`;
+- the Python and Node SDK functions documented here;
+- stored data: an upgrade applies its migrations on startup and keeps every trace, score, prompt, dataset and key.
+  CI checks this on every change by upgrading from the last release.
+
+A breaking change waits for the next major version and is listed under "Breaking" in its release notes, with the steps
+to move. Fields may be added to API responses in any release, so clients should ignore fields they do not know. The
+UI's look and the internal ClickHouse and Postgres schemas are not part of the interface; downgrading is not supported.
 
 ## Known limits
 
 - Session and run aggregates are computed on read (`FINAL` in ClickHouse); add rollups at very large scale.
-- The ClickHouse table is created at startup with `CREATE TABLE IF NOT EXISTS`; schema changes will need migrations.
 - A revoked API key keeps working for up to a minute on the other server replicas (each caches keys for 60 s).
 - The online judge's model call is a span inside the trace it grades, so a judged trace's cost includes the judge's.
 - Bedrock takes static AWS keys from the environment (or a Bedrock API key), not instance or task roles.
