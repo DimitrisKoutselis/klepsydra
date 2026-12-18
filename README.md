@@ -6,9 +6,9 @@
 </p>
 
 [![CI](https://github.com/DimitrisKoutselis/klepsydra/actions/workflows/ci.yml/badge.svg)](https://github.com/DimitrisKoutselis/klepsydra/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/klepsydra)](https://pypi.org/project/klepsydra/)
-[![npm](https://img.shields.io/npm/v/klepsydra)](https://www.npmjs.com/package/klepsydra)
-[![Docker Hub](https://img.shields.io/docker/v/dimitriskoytselis/klepsydra?label=docker&sort=semver)](https://hub.docker.com/r/dimitriskoytselis/klepsydra)
+[![PyPI](https://img.shields.io/pypi/v/klepsydra?cacheSeconds=3600)](https://pypi.org/project/klepsydra/)
+[![npm](https://img.shields.io/npm/v/klepsydra?cacheSeconds=3600)](https://www.npmjs.com/package/klepsydra)
+[![Docker Hub](https://img.shields.io/docker/v/dimitriskoytselis/klepsydra?label=docker&sort=semver&cacheSeconds=3600)](https://hub.docker.com/r/dimitriskoytselis/klepsydra)
 
 Self-hosted, multi-tenant LLM observability: traces, sessions, token cost, prompt registry, datasets and experiments.
 One Rust binary (~80 MB image, ~90 MB RAM). Traces go to ClickHouse; tenants, users, prompts and datasets to Postgres.
