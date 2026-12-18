@@ -79,9 +79,15 @@ pub(crate) fn gunzip(b: &[u8]) -> Result<Vec<u8>, ApiError> {
     Ok(out)
 }
 
-pub(crate) async fn store(st: &AppState, p: Uuid, rows: Vec<LogRow>) -> Result<usize, ApiError> {
+pub(crate) async fn store(st: &AppState, p: Uuid, mut rows: Vec<LogRow>) -> Result<usize, ApiError> {
     if rows.is_empty() {
         return Ok(0);
+    }
+    if let Some(m) = &*crate::mask::MASK {
+        for r in &mut rows {
+            m.string(&mut r.message);
+            r.attributes.values_mut().for_each(|v| m.value(v));
+        }
     }
     let now = Utc::now();
     let mut body = String::with_capacity(rows.len() * 256);

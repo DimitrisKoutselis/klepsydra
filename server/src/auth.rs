@@ -84,8 +84,8 @@ impl AuthConfig {
                 client_secret: required("AZURE_CLIENT_SECRET", "azure"),
             }
         });
-        // otp needs SMTP; password uses it, when set, for self sign-up and password resets.
-        let smtp = (method == "otp" || (method == "password" && env("SMTP_HOST").is_some())).then(|| {
+        // otp needs SMTP; password uses it, when set, for self sign-up and password resets; alerts email through it.
+        let smtp = (method == "otp" || env("SMTP_HOST").is_some()).then(|| {
             let host = required("SMTP_HOST", &method);
             let builder = match env("SMTP_TLS").as_deref().unwrap_or("starttls") {
                 "tls" => AsyncSmtpTransport::<Tokio1Executor>::relay(&host).expect("bad SMTP_HOST"),
@@ -124,7 +124,7 @@ impl AuthConfig {
 
     /// Whether people can create their own account (and, with password, reset it) by an emailed code.
     pub fn signup(&self) -> bool {
-        self.smtp.is_some()
+        self.smtp.is_some() && self.method != "azure"
     }
 
     fn cookie(&self, name: &str, value: &str, path: &str, max_age: i64) -> String {
@@ -366,6 +366,18 @@ async fn send_code(st: &AppState, email: &str) -> R {
         .map_err(internal)?;
     smtp.transport.send(msg).await.map_err(internal)?;
     Ok(reply)
+}
+
+/// Sends a plain-text email through the configured SMTP server: used by alerts.
+pub(crate) async fn send_mail(st: &AppState, to: &str, subject: &str, body: String) -> Result<(), String> {
+    let smtp = st.auth.smtp.as_ref().ok_or("email is not configured (SMTP_HOST)")?;
+    let msg = Message::builder()
+        .from(smtp.from.clone())
+        .to(to.parse().map_err(|_| format!("invalid email address {to:?}"))?)
+        .subject(subject)
+        .body(body)
+        .map_err(|e| e.to_string())?;
+    smtp.transport.send(msg).await.map(|_| ()).map_err(|e| e.to_string())
 }
 
 /// Consumes the emailed code: each guess uses one of 5 attempts, counted before comparing.
@@ -633,13 +645,19 @@ pub async fn delete_user(admin: Admin, State(st): State<AppState>, Path(id): Pat
     Ok(Json(json!({ "ok": true })))
 }
 
-/// Creates or promotes KLEPSYDRA_ADMIN_EMAIL at startup, so a fresh install has someone who can sign in.
+/// Creates KLEPSYDRA_ADMIN_EMAIL as an admin on the deployment's first start only, so a fresh install has someone who
+/// can sign in. Later starts and upgrades leave users alone: an admin account that was deleted or demoted stays so.
 pub async fn bootstrap_admin(db: &sqlx::PgPool) {
     let Some(email) = env("KLEPSYDRA_ADMIN_EMAIL").map(|e| e.to_lowercase()) else { return };
     let hash = env("KLEPSYDRA_ADMIN_PASSWORD").map(|p| hash_password(&p));
-    // The password is set only when the user is new, so a password changed later in the UI survives restarts.
-    sqlx::query(
-        "insert into users (email, password_hash, is_admin) values ($1, $2, true) on conflict (email) do update set is_admin = true",
-    )
-    .bind(&email).bind(hash).execute(db).await.expect("cannot create the admin user");
+    let mut tx = db.begin().await.expect("cannot create the admin user");
+    // The marker and the user commit together; with several replicas starting at once, one of them wins.
+    let first = sqlx::query("insert into server_state (key) values ('admin_bootstrapped') on conflict do nothing")
+        .execute(&mut *tx).await.expect("cannot create the admin user").rows_affected() == 1;
+    if first {
+        sqlx::query("insert into users (email, password_hash, is_admin) values ($1, $2, true) on conflict (email) do update set is_admin = true")
+            .bind(&email).bind(hash).execute(&mut *tx).await.expect("cannot create the admin user");
+        eprintln!("first start: created the admin {email}");
+    }
+    tx.commit().await.expect("cannot create the admin user");
 }

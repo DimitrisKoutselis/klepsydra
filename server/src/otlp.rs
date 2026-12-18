@@ -30,7 +30,8 @@ pub async fn ingest(Project(p): Project, State(st): State<AppState>, headers: He
     } else {
         serde_json::from_slice(&body).map_err(|_| bad("expected OTLP traces: protobuf, or JSON with resourceSpans"))?
     };
-    let spans = spans(&v);
+    let mut spans = spans(&v);
+    crate::mask::spans(&mut spans);
     store_spans(&st, p, &spans).await?;
     Ok(Json(json!({ "ingested": spans.len() })))
 }

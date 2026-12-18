@@ -1,0 +1,1675 @@
+{
+  "currency": "USD",
+  "unit": "per 1M tokens",
+  "as_of": "2026-12-11",
+  "sources": [
+    "https://prices.azure.com/api/retail/prices?$filter=serviceName%20eq%20%27Foundry%20Models%27"
+  ],
+  "models": [
+    {
+      "model": "ds-v4.1-flash",
+      "provider": "baseten",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.33,
+      "cached_input_per_mtok": 0.0077,
+      "output_per_mtok": 1.32,
+      "source": "retail-api"
+    },
+    {
+      "model": "ds-v4.1-flash",
+      "provider": "baseten",
+      "deployment_type": "global",
+      "input_per_mtok": 0.3,
+      "cached_input_per_mtok": 0.007,
+      "output_per_mtok": 1.2,
+      "source": "retail-api"
+    },
+    {
+      "model": "glm-5.3",
+      "provider": "baseten",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.54,
+      "cached_input_per_mtok": 0.154,
+      "output_per_mtok": 4.84,
+      "source": "retail-api"
+    },
+    {
+      "model": "glm-5.3",
+      "provider": "baseten",
+      "deployment_type": "global",
+      "input_per_mtok": 1.4,
+      "cached_input_per_mtok": 0.14,
+      "output_per_mtok": 4.4,
+      "source": "retail-api"
+    },
+    {
+      "model": "glm-5.3-flash",
+      "provider": "baseten",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.165,
+      "cached_input_per_mtok": 0.033,
+      "output_per_mtok": 0.55,
+      "source": "retail-api"
+    },
+    {
+      "model": "glm-5.3-flash",
+      "provider": "baseten",
+      "deployment_type": "global",
+      "input_per_mtok": 0.15,
+      "cached_input_per_mtok": 0.03,
+      "output_per_mtok": 0.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-120b",
+      "provider": "baseten",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.2,
+      "cached_input_per_mtok": 0.22,
+      "output_per_mtok": 11,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-120b",
+      "provider": "baseten",
+      "deployment_type": "global",
+      "input_per_mtok": 2,
+      "cached_input_per_mtok": 0.2,
+      "output_per_mtok": 10,
+      "source": "retail-api"
+    },
+    {
+      "model": "kimi-k3",
+      "provider": "baseten",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 3.3,
+      "cached_input_per_mtok": 0.33,
+      "output_per_mtok": 16.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "kimi-k3",
+      "provider": "baseten",
+      "deployment_type": "global",
+      "input_per_mtok": 3,
+      "cached_input_per_mtok": 0.3,
+      "output_per_mtok": 15,
+      "source": "retail-api"
+    },
+    {
+      "model": "command-a",
+      "provider": "cohere",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.75,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 11,
+      "source": "retail-api"
+    },
+    {
+      "model": "command-a",
+      "provider": "cohere",
+      "deployment_type": "global",
+      "input_per_mtok": 2.5,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 10,
+      "source": "retail-api"
+    },
+    {
+      "model": "command-a-plus",
+      "provider": "cohere",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.88,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 3.52,
+      "source": "retail-api"
+    },
+    {
+      "model": "command-a-plus",
+      "provider": "cohere",
+      "deployment_type": "global",
+      "input_per_mtok": 0.8,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 3.2,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-r1",
+      "provider": "deepseek",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.485,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 5.94,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-r1",
+      "provider": "deepseek",
+      "deployment_type": "global",
+      "input_per_mtok": 1.35,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 5.4,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v3",
+      "provider": "deepseek",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.25,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 5,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v3",
+      "provider": "deepseek",
+      "deployment_type": "global",
+      "input_per_mtok": 1.14,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 4.56,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v3.1",
+      "provider": "deepseek",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.36,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 5.43,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v3.1",
+      "provider": "deepseek",
+      "deployment_type": "global",
+      "input_per_mtok": 1.23,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 4.94,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v3.2",
+      "provider": "deepseek",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.64,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 1.85,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v3.2",
+      "provider": "deepseek",
+      "deployment_type": "global",
+      "input_per_mtok": 0.58,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 1.68,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "provider": "deepseek",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.21,
+      "cached_input_per_mtok": 0.031,
+      "output_per_mtok": 0.56,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "provider": "deepseek",
+      "deployment_type": "global",
+      "input_per_mtok": 0.19,
+      "cached_input_per_mtok": 0.028,
+      "output_per_mtok": 0.51,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.91,
+      "cached_input_per_mtok": 0.16,
+      "output_per_mtok": 3.83,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "deployment_type": "global",
+      "input_per_mtok": 1.74,
+      "cached_input_per_mtok": 0.145,
+      "output_per_mtok": 3.48,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v4.1-flash",
+      "provider": "deepseek",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.33,
+      "cached_input_per_mtok": 0.0066,
+      "output_per_mtok": 1.32,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v4.1-flash",
+      "provider": "deepseek",
+      "deployment_type": "global",
+      "input_per_mtok": 0.3,
+      "cached_input_per_mtok": 0.006,
+      "output_per_mtok": 1.2,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v3.2",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.62,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 1.85,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v4-flash",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.15,
+      "cached_input_per_mtok": 0.03,
+      "output_per_mtok": 0.31,
+      "source": "retail-api"
+    },
+    {
+      "model": "deepseek-v4-pro",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.925,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 3.828,
+      "source": "retail-api"
+    },
+    {
+      "model": "ds-v4.1-flash",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.45,
+      "cached_input_per_mtok": 0.009,
+      "output_per_mtok": 1.8,
+      "source": "retail-api"
+    },
+    {
+      "model": "ds-v4.1-flash",
+      "provider": "fireworks",
+      "deployment_type": "global",
+      "input_per_mtok": 0.375,
+      "cached_input_per_mtok": 0.008,
+      "output_per_mtok": 1.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "glm-5",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.1,
+      "cached_input_per_mtok": 0.22,
+      "output_per_mtok": 3.52,
+      "source": "retail-api"
+    },
+    {
+      "model": "glm-5.1",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.54,
+      "cached_input_per_mtok": 0.286,
+      "output_per_mtok": 4.84,
+      "source": "retail-api"
+    },
+    {
+      "model": "glm-5.2",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.54,
+      "cached_input_per_mtok": 0.15,
+      "output_per_mtok": 4.84,
+      "source": "retail-api"
+    },
+    {
+      "model": "glm-5.2-fast",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.31,
+      "cached_input_per_mtok": 0.231,
+      "output_per_mtok": 7.26,
+      "source": "retail-api"
+    },
+    {
+      "model": "glm-5.3",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.1,
+      "cached_input_per_mtok": 0.39,
+      "output_per_mtok": 6.6,
+      "source": "retail-api"
+    },
+    {
+      "model": "glm-5.3-flash",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.225,
+      "cached_input_per_mtok": 0.045,
+      "output_per_mtok": 0.75,
+      "source": "retail-api"
+    },
+    {
+      "model": "glm-5.3-flash",
+      "provider": "fireworks",
+      "deployment_type": "global",
+      "input_per_mtok": 0.188,
+      "cached_input_per_mtok": 0.038,
+      "output_per_mtok": 0.625,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-oss-120b",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.165,
+      "cached_input_per_mtok": 0.082,
+      "output_per_mtok": 0.66,
+      "source": "retail-api"
+    },
+    {
+      "model": "inkling",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.1,
+      "cached_input_per_mtok": 0.19,
+      "output_per_mtok": 4.46,
+      "source": "retail-api"
+    },
+    {
+      "model": "kimi-k2.5",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.66,
+      "cached_input_per_mtok": 0.11,
+      "output_per_mtok": 3.3,
+      "source": "retail-api"
+    },
+    {
+      "model": "kimi-k2.6",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.045,
+      "cached_input_per_mtok": 0.176,
+      "output_per_mtok": 4.4,
+      "source": "retail-api"
+    },
+    {
+      "model": "kimi-k2.7-code",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.05,
+      "cached_input_per_mtok": 0.21,
+      "output_per_mtok": 4.4,
+      "source": "retail-api"
+    },
+    {
+      "model": "kimi-k3",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 3.3,
+      "cached_input_per_mtok": 0.33,
+      "output_per_mtok": 16.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "kimi-k3",
+      "provider": "fireworks",
+      "deployment_type": "global",
+      "input_per_mtok": 3,
+      "cached_input_per_mtok": 0.3,
+      "output_per_mtok": 15,
+      "source": "retail-api"
+    },
+    {
+      "model": "kimi-k3.1-pro",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 3,
+      "cached_input_per_mtok": 0.3,
+      "output_per_mtok": 15,
+      "source": "retail-api"
+    },
+    {
+      "model": "kimi-k3.1-pro",
+      "provider": "fireworks",
+      "deployment_type": "global",
+      "input_per_mtok": 2.5,
+      "cached_input_per_mtok": 0.25,
+      "output_per_mtok": 12.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "minimax-3",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.33,
+      "cached_input_per_mtok": 0.066,
+      "output_per_mtok": 1.32,
+      "source": "retail-api"
+    },
+    {
+      "model": "minimax-m2.5",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.33,
+      "cached_input_per_mtok": 0.033,
+      "output_per_mtok": 1.32,
+      "source": "retail-api"
+    },
+    {
+      "model": "nvidia-nemotron-3.5-ln",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.06,
+      "cached_input_per_mtok": 0.01,
+      "output_per_mtok": 0.22,
+      "source": "retail-api"
+    },
+    {
+      "model": "nvidia-nemotron-3u",
+      "provider": "fireworks",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.66,
+      "cached_input_per_mtok": 0.13,
+      "output_per_mtok": 2.64,
+      "source": "retail-api"
+    },
+    {
+      "model": "llama-3.3-70b",
+      "provider": "meta",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.781,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 0.781,
+      "source": "retail-api"
+    },
+    {
+      "model": "llama-3.3-70b",
+      "provider": "meta",
+      "deployment_type": "global",
+      "input_per_mtok": 0.71,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 0.71,
+      "source": "retail-api"
+    },
+    {
+      "model": "llama-4-maverick-17b",
+      "provider": "meta",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.275,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 1.1,
+      "source": "retail-api"
+    },
+    {
+      "model": "llama-4-maverick-17b",
+      "provider": "meta",
+      "deployment_type": "global",
+      "input_per_mtok": 0.25,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 1,
+      "source": "retail-api"
+    },
+    {
+      "model": "code-1.1-flash",
+      "provider": "microsoft",
+      "deployment_type": "global",
+      "input_per_mtok": 0.2,
+      "cached_input_per_mtok": 0.02,
+      "output_per_mtok": 1.2,
+      "source": "retail-api"
+    },
+    {
+      "model": "cyber-1.1",
+      "provider": "microsoft",
+      "deployment_type": "global",
+      "input_per_mtok": 0.6,
+      "cached_input_per_mtok": 0.06,
+      "output_per_mtok": 3.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "cyber-2-flash",
+      "provider": "microsoft",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.06,
+      "cached_input_per_mtok": 0.006,
+      "output_per_mtok": 0.3,
+      "source": "retail-api"
+    },
+    {
+      "model": "cyber-2-flash",
+      "provider": "microsoft",
+      "deployment_type": "global",
+      "input_per_mtok": 0.05,
+      "cached_input_per_mtok": 0.005,
+      "output_per_mtok": 0.25,
+      "source": "retail-api"
+    },
+    {
+      "model": "mai-code-2-flash",
+      "provider": "microsoft",
+      "deployment_type": "global",
+      "input_per_mtok": 0.05,
+      "cached_input_per_mtok": 0.005,
+      "output_per_mtok": 0.25,
+      "source": "retail-api"
+    },
+    {
+      "model": "mai-cyber-1-flash",
+      "provider": "microsoft",
+      "deployment_type": "global",
+      "input_per_mtok": 0.6,
+      "cached_input_per_mtok": 0.06,
+      "output_per_mtok": 3.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "mai-thinking-1",
+      "provider": "microsoft",
+      "deployment_type": "global",
+      "input_per_mtok": 2,
+      "cached_input_per_mtok": 0.2,
+      "output_per_mtok": 8,
+      "source": "retail-api"
+    },
+    {
+      "model": "codestral",
+      "provider": "mistral",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.33,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 0.99,
+      "source": "retail-api"
+    },
+    {
+      "model": "codestral",
+      "provider": "mistral",
+      "deployment_type": "global",
+      "input_per_mtok": 0.3,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 0.9,
+      "source": "retail-api"
+    },
+    {
+      "model": "large-3",
+      "provider": "mistral",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.55,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 1.65,
+      "source": "retail-api"
+    },
+    {
+      "model": "large-3",
+      "provider": "mistral",
+      "deployment_type": "global",
+      "input_per_mtok": 0.5,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 1.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "large-4",
+      "provider": "mistral",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.77,
+      "cached_input_per_mtok": 0.077,
+      "output_per_mtok": 2.31,
+      "source": "retail-api"
+    },
+    {
+      "model": "large-4",
+      "provider": "mistral",
+      "deployment_type": "global",
+      "input_per_mtok": 0.7,
+      "cached_input_per_mtok": 0.07,
+      "output_per_mtok": 2.1,
+      "source": "retail-api"
+    },
+    {
+      "model": "k2-thinking",
+      "provider": "moonshot",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.66,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 2.75,
+      "source": "retail-api"
+    },
+    {
+      "model": "k2-thinking",
+      "provider": "moonshot",
+      "deployment_type": "global",
+      "input_per_mtok": 0.6,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 2.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "k2.5-thinking",
+      "provider": "moonshot",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.66,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 3.3,
+      "source": "retail-api"
+    },
+    {
+      "model": "k2.5-thinking",
+      "provider": "moonshot",
+      "deployment_type": "global",
+      "input_per_mtok": 0.6,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 3,
+      "source": "retail-api"
+    },
+    {
+      "model": "k2.6-thinking",
+      "provider": "moonshot",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.045,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 5,
+      "source": "retail-api"
+    },
+    {
+      "model": "k2.6-thinking",
+      "provider": "moonshot",
+      "deployment_type": "global",
+      "input_per_mtok": 0.95,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 4,
+      "source": "retail-api"
+    },
+    {
+      "model": "k2.7-code",
+      "provider": "moonshot",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.045,
+      "cached_input_per_mtok": 0.209,
+      "output_per_mtok": 5,
+      "source": "retail-api"
+    },
+    {
+      "model": "k2.7-code",
+      "provider": "moonshot",
+      "deployment_type": "global",
+      "input_per_mtok": 0.95,
+      "cached_input_per_mtok": 0.19,
+      "output_per_mtok": 4,
+      "source": "retail-api"
+    },
+    {
+      "model": "kimi-3.1-pro",
+      "provider": "moonshot",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.53,
+      "cached_input_per_mtok": 0.253,
+      "output_per_mtok": 12.65,
+      "source": "retail-api"
+    },
+    {
+      "model": "kimi-3.1-pro",
+      "provider": "moonshot",
+      "deployment_type": "global",
+      "input_per_mtok": 2.3,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 11.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "chat-latest",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 5.5,
+      "cached_input_per_mtok": 0.55,
+      "output_per_mtok": 33,
+      "source": "retail-api"
+    },
+    {
+      "model": "chat-latest",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 5,
+      "cached_input_per_mtok": 0.5,
+      "output_per_mtok": 30,
+      "source": "retail-api"
+    },
+    {
+      "model": "codex-mini",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.65,
+      "cached_input_per_mtok": 0.413,
+      "output_per_mtok": 6.6,
+      "source": "retail-api"
+    },
+    {
+      "model": "codex-mini",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 1.5,
+      "cached_input_per_mtok": 0.375,
+      "output_per_mtok": 6,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-4.1",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.2,
+      "cached_input_per_mtok": 0.55,
+      "output_per_mtok": 8.8,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-4.1",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 2,
+      "cached_input_per_mtok": 0.5,
+      "output_per_mtok": 8,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.44,
+      "cached_input_per_mtok": 0.11,
+      "output_per_mtok": 1.76,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-4.1-mini",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 0.4,
+      "cached_input_per_mtok": 0.1,
+      "output_per_mtok": 1.6,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-4.1-nano",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.11,
+      "cached_input_per_mtok": 0.028,
+      "output_per_mtok": 0.44,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-4.1-nano",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 0.1,
+      "cached_input_per_mtok": 0.025,
+      "output_per_mtok": 0.4,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-4.5",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 75,
+      "cached_input_per_mtok": 37.5,
+      "output_per_mtok": 150,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-4o",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.75,
+      "cached_input_per_mtok": 1.375,
+      "output_per_mtok": 11,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-4o",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 2.5,
+      "cached_input_per_mtok": 1.25,
+      "output_per_mtok": 10,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-4o-mini",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.165,
+      "cached_input_per_mtok": 0.083,
+      "output_per_mtok": 0.66,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.375,
+      "cached_input_per_mtok": 0.1375,
+      "output_per_mtok": 11,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 1.25,
+      "cached_input_per_mtok": 0.125,
+      "output_per_mtok": 10,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5-mini",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.275,
+      "cached_input_per_mtok": 0.0275,
+      "output_per_mtok": 2.2,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5-mini",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 0.25,
+      "cached_input_per_mtok": 0.025,
+      "output_per_mtok": 2,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5-nano",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.055,
+      "cached_input_per_mtok": 0.0055,
+      "output_per_mtok": 0.44,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5-nano",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 0.05,
+      "cached_input_per_mtok": 0.005,
+      "output_per_mtok": 0.4,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5-pro",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 16.5,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 132,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5-pro",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 15,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 120,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.1",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.375,
+      "cached_input_per_mtok": 0.1375,
+      "output_per_mtok": 11,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.1",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 1.25,
+      "cached_input_per_mtok": 0.125,
+      "output_per_mtok": 10,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.1-codex",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.375,
+      "cached_input_per_mtok": 0.1375,
+      "output_per_mtok": 11,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.1-codex",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 1.25,
+      "cached_input_per_mtok": 0.125,
+      "output_per_mtok": 10,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.1-codex-max",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.375,
+      "cached_input_per_mtok": 0.1375,
+      "output_per_mtok": 11,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.1-codex-max",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 1.25,
+      "cached_input_per_mtok": 0.125,
+      "output_per_mtok": 10,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.1-codex-mini",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.275,
+      "cached_input_per_mtok": 0.0275,
+      "output_per_mtok": 2.2,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.1-codex-mini",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 0.25,
+      "cached_input_per_mtok": 0.025,
+      "output_per_mtok": 2,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.2",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.925,
+      "cached_input_per_mtok": 0.1925,
+      "output_per_mtok": 15.4,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.2",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 1.75,
+      "cached_input_per_mtok": 0.175,
+      "output_per_mtok": 14,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.2-codex",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.925,
+      "cached_input_per_mtok": 0.1925,
+      "output_per_mtok": 15.4,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.2-codex",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 1.75,
+      "cached_input_per_mtok": 0.175,
+      "output_per_mtok": 14,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.2-pro",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 23.1,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 184.8,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.2-pro",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 21,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 168,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.3",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.925,
+      "cached_input_per_mtok": 0.1925,
+      "output_per_mtok": 15.4,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.3",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 1.75,
+      "cached_input_per_mtok": 0.175,
+      "output_per_mtok": 14,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.3-codex",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.925,
+      "cached_input_per_mtok": 0.1925,
+      "output_per_mtok": 15.4,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.3-codex",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 1.75,
+      "cached_input_per_mtok": 0.175,
+      "output_per_mtok": 14,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.4",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.75,
+      "cached_input_per_mtok": 0.275,
+      "output_per_mtok": 16.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.4",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 2.5,
+      "cached_input_per_mtok": 0.25,
+      "output_per_mtok": 15,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.4-mini",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.825,
+      "cached_input_per_mtok": 0.0825,
+      "output_per_mtok": 4.95,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.4-mini",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 0.75,
+      "cached_input_per_mtok": 0.075,
+      "output_per_mtok": 4.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.4-nano",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.22,
+      "cached_input_per_mtok": 0.022,
+      "output_per_mtok": 1.375,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.4-nano",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 0.2,
+      "cached_input_per_mtok": 0.02,
+      "output_per_mtok": 1.25,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.4-pro",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 33,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 198,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.4-pro",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 30,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 180,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.5",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 5.5,
+      "cached_input_per_mtok": 0.55,
+      "output_per_mtok": 33,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.5",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 5,
+      "cached_input_per_mtok": 0.5,
+      "output_per_mtok": 30,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.6-luna",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.22,
+      "cached_input_per_mtok": 0.022,
+      "output_per_mtok": 1.32,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.6-luna",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 0.2,
+      "cached_input_per_mtok": 0.02,
+      "output_per_mtok": 1.2,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.6-sol",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 4.4,
+      "cached_input_per_mtok": 0.44,
+      "output_per_mtok": 22,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.6-sol",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 4,
+      "cached_input_per_mtok": 0.4,
+      "output_per_mtok": 20,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.6-terra",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.2,
+      "cached_input_per_mtok": 0.22,
+      "output_per_mtok": 13.2,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-5.6-terra",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 2,
+      "cached_input_per_mtok": 0.2,
+      "output_per_mtok": 12,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-6-astra",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 11,
+      "cached_input_per_mtok": 1.1,
+      "output_per_mtok": 55,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-6-astra",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 10,
+      "cached_input_per_mtok": 1,
+      "output_per_mtok": 50,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-6-luna",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.11,
+      "cached_input_per_mtok": 0.011,
+      "output_per_mtok": 0.55,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-6-luna",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 0.1,
+      "cached_input_per_mtok": 0.01,
+      "output_per_mtok": 0.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-6-sol",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.2,
+      "cached_input_per_mtok": 0.22,
+      "output_per_mtok": 11,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-6-sol",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 2,
+      "cached_input_per_mtok": 0.2,
+      "output_per_mtok": 10,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-6.1-sol",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.2,
+      "cached_input_per_mtok": 0.11,
+      "output_per_mtok": 11,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-6.1-sol",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 2,
+      "cached_input_per_mtok": 0.1,
+      "output_per_mtok": 10,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.1,
+      "cached_input_per_mtok": 0.055,
+      "output_per_mtok": 5.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 1,
+      "cached_input_per_mtok": 0.05,
+      "output_per_mtok": 5,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-6.2-astra",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 8.8,
+      "cached_input_per_mtok": 0.44,
+      "output_per_mtok": 44,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-6.2-astra",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 8,
+      "cached_input_per_mtok": 0.4,
+      "output_per_mtok": 40,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.2,
+      "cached_input_per_mtok": 0.11,
+      "output_per_mtok": 11,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-6.2-sol",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 2,
+      "cached_input_per_mtok": 0.1,
+      "output_per_mtok": 10,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-oss-120b",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.165,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 0.66,
+      "source": "retail-api"
+    },
+    {
+      "model": "gpt-oss-120b",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 0.15,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 0.6,
+      "source": "retail-api"
+    },
+    {
+      "model": "o1",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 16.5,
+      "cached_input_per_mtok": 8.25,
+      "output_per_mtok": 66,
+      "source": "retail-api"
+    },
+    {
+      "model": "o1",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 15,
+      "cached_input_per_mtok": 7.5,
+      "output_per_mtok": 60,
+      "source": "retail-api"
+    },
+    {
+      "model": "o1-mini",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.21,
+      "cached_input_per_mtok": 0.605,
+      "output_per_mtok": 4.84,
+      "source": "retail-api"
+    },
+    {
+      "model": "o1-mini",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 1.1,
+      "cached_input_per_mtok": 0.55,
+      "output_per_mtok": 4.4,
+      "source": "retail-api"
+    },
+    {
+      "model": "o1-pro",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 165,
+      "cached_input_per_mtok": 82.5,
+      "output_per_mtok": 660,
+      "source": "retail-api"
+    },
+    {
+      "model": "o1-pro",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 150,
+      "cached_input_per_mtok": 75,
+      "output_per_mtok": 600,
+      "source": "retail-api"
+    },
+    {
+      "model": "o3",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.2,
+      "cached_input_per_mtok": 0.55,
+      "output_per_mtok": 8.8,
+      "source": "retail-api"
+    },
+    {
+      "model": "o3",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 2,
+      "cached_input_per_mtok": 0.5,
+      "output_per_mtok": 8,
+      "source": "retail-api"
+    },
+    {
+      "model": "o3-mini",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.21,
+      "cached_input_per_mtok": 0.605,
+      "output_per_mtok": 4.84,
+      "source": "retail-api"
+    },
+    {
+      "model": "o3-mini",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 1.1,
+      "cached_input_per_mtok": 0.55,
+      "output_per_mtok": 4.4,
+      "source": "retail-api"
+    },
+    {
+      "model": "o3-pro",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 20,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 80,
+      "source": "retail-api"
+    },
+    {
+      "model": "o4-mini",
+      "provider": "openai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.21,
+      "cached_input_per_mtok": 0.303,
+      "output_per_mtok": 4.84,
+      "source": "retail-api"
+    },
+    {
+      "model": "o4-mini",
+      "provider": "openai",
+      "deployment_type": "global",
+      "input_per_mtok": 1.1,
+      "cached_input_per_mtok": 0.275,
+      "output_per_mtok": 4.4,
+      "source": "retail-api"
+    },
+    {
+      "model": "code-fast-1",
+      "provider": "xai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.22,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 1.65,
+      "source": "retail-api"
+    },
+    {
+      "model": "code-fast-1",
+      "provider": "xai",
+      "deployment_type": "global",
+      "input_per_mtok": 0.2,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 1.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-3",
+      "provider": "xai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 3.3,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 16.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-3",
+      "provider": "xai",
+      "deployment_type": "global",
+      "input_per_mtok": 3,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 15,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-3-mini",
+      "provider": "xai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.275,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 1.38,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-3-mini",
+      "provider": "xai",
+      "deployment_type": "global",
+      "input_per_mtok": 0.25,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 1.27,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-4",
+      "provider": "xai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 3.3,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 16.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-4",
+      "provider": "xai",
+      "deployment_type": "global",
+      "input_per_mtok": 3,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 15,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-4.1",
+      "provider": "xai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.22,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 0.55,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-4.1",
+      "provider": "xai",
+      "deployment_type": "global",
+      "input_per_mtok": 0.2,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 0.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-4.2",
+      "provider": "xai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.375,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 2.75,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-4.2",
+      "provider": "xai",
+      "deployment_type": "global",
+      "input_per_mtok": 1.25,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 2.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-4.3",
+      "provider": "xai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 1.375,
+      "cached_input_per_mtok": 0.22,
+      "output_per_mtok": 2.75,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-4.3",
+      "provider": "xai",
+      "deployment_type": "global",
+      "input_per_mtok": 1.25,
+      "cached_input_per_mtok": 0.2,
+      "output_per_mtok": 2.5,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-4.6",
+      "provider": "xai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.2,
+      "cached_input_per_mtok": 0.55,
+      "output_per_mtok": 6.6,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-4.6",
+      "provider": "xai",
+      "deployment_type": "global",
+      "input_per_mtok": 2,
+      "cached_input_per_mtok": 0.5,
+      "output_per_mtok": 6,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-4.7",
+      "provider": "xai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 2.2,
+      "cached_input_per_mtok": 0.55,
+      "output_per_mtok": 6.6,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok-4.7",
+      "provider": "xai",
+      "deployment_type": "global",
+      "input_per_mtok": 2,
+      "cached_input_per_mtok": 0.5,
+      "output_per_mtok": 6,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok4-fast",
+      "provider": "xai",
+      "deployment_type": "data-zone",
+      "input_per_mtok": 0.22,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 0.55,
+      "source": "retail-api"
+    },
+    {
+      "model": "grok4-fast",
+      "provider": "xai",
+      "deployment_type": "global",
+      "input_per_mtok": 0.2,
+      "cached_input_per_mtok": null,
+      "output_per_mtok": 0.5,
+      "source": "retail-api"
+    }
+  ]
+}

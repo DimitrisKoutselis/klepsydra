@@ -5,7 +5,9 @@
 
 use std::sync::LazyLock;
 
-pub const NAMES: [&str; 9] = ["traces", "sessions", "logs", "prompts", "datasets", "experiments", "dashboards", "transfer", "ui"];
+pub const NAMES: [&str; 12] = [
+    "traces", "sessions", "logs", "prompts", "datasets", "experiments", "playground", "review", "dashboards", "alerts", "transfer", "ui",
+];
 
 #[derive(Debug)]
 pub struct Modules(Vec<&'static str>);
@@ -35,6 +37,12 @@ impl Modules {
         if m.on("dashboards") && !(m.spans() || m.on("logs")) {
             return Err("dashboards show traces or logs: add traces, sessions or logs".into());
         }
+        if m.on("alerts") && !(m.spans() || m.on("logs")) {
+            return Err("alerts watch traces or logs: add traces, sessions or logs".into());
+        }
+        if m.on("review") && !m.on("traces") {
+            return Err("review shows traces to score: add traces".into());
+        }
         Ok(m)
     }
 
@@ -53,7 +61,7 @@ impl Modules {
     }
 
     pub fn clickhouse(&self) -> bool {
-        self.spans() || self.on("logs") || self.on("dashboards") || self.on("transfer")
+        self.spans() || self.on("logs") || self.on("dashboards") || self.on("alerts") || self.on("transfer")
     }
 }
 
@@ -64,7 +72,10 @@ mod tests {
     #[test]
     fn parses_lists() {
         assert_eq!(Modules::parse("all").unwrap().list(), NAMES.to_vec());
-        assert_eq!(Modules::parse("all,-ui").unwrap().list().len(), 8);
+        assert_eq!(Modules::parse("all,-ui").unwrap().list().len(), 11);
+        assert!(Modules::parse("review,prompts").is_err());
+        assert!(Modules::parse("alerts,prompts").is_err());
+        assert!(Modules::parse("playground").unwrap().list() == ["playground"]);
         let m = Modules::parse(" Sessions , prompts").unwrap();
         assert_eq!(m.list(), ["sessions", "prompts"]);
         assert!(m.spans() && m.clickhouse() && !m.on("traces"));

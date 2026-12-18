@@ -136,7 +136,7 @@ fn step(secs: u64) -> u64 {
 }
 
 /// The SQL and parameters for one diagram.
-fn build(p: Uuid, q: &Spec) -> Result<(String, Vec<(&'static str, String)>, Option<u64>), ApiError> {
+pub(crate) fn build(p: Uuid, q: &Spec) -> Result<(String, Vec<(&'static str, String)>, Option<u64>), ApiError> {
     let (table, col, extra) = source(&q.source).ok_or_else(|| bad("unknown source"))?;
     let mods = &*crate::modules::M;
     if !(if q.source == "logs" { mods.on("logs") } else { mods.spans() }) {

@@ -1,5 +1,5 @@
 //! Moving data in and out: a project's traces, logs, prompts, datasets and experiment runs as one NDJSON stream.
-//! Every line is a JSON object tagged with "t" (project, prompt, price, dataset, item, run, run_item, span, log, end).
+//! Every line is a JSON object tagged with "t" (project, prompt, price, dataset, item, run, run_item, span, log, score, end).
 //! ClickHouse writes span and log lines itself and they stream through unparsed, so exports run at disk speed.
 //! The same stream feeds a file download, another Klepsydra (or a project of this one), or an external log store:
 //! Grafana Loki, Elasticsearch / OpenSearch (Kibana) and any OpenTelemetry (OTLP/HTTP JSON) endpoint, which covers
@@ -89,6 +89,8 @@ async fn write_export(st: &AppState, sel: &Selection, tx: &mpsc::Sender<Result<B
         for (on, sql) in [
             (sel.traces, "SELECT 'span' AS t, * EXCEPT (ingested_at) FROM spans FINAL WHERE project_id = {p:UUID}"),
             (sel.logs, "SELECT 'log' AS t, * EXCEPT (ingested_at) FROM logs FINAL WHERE project_id = {p:UUID}"),
+            // after the spans: scores belong to traces
+            (sel.traces, "SELECT 'score' AS t, * EXCEPT (ingested_at) FROM scores FINAL WHERE project_id = {p:UUID}"),
         ] {
             if !on {
                 continue;
@@ -207,17 +209,18 @@ struct Importer {
     run_ds: HashMap<Uuid, Uuid>, // source run -> target dataset
     spans: (String, usize),
     logs: (String, usize),
+    scores: (String, usize),
     counts: HashMap<String, u64>,
     ended: bool,
 }
 
 impl Importer {
     fn new(st: AppState, into: Option<Uuid>) -> Self {
-        Importer { st, into, project: None, datasets: HashMap::new(), runs: HashMap::new(), run_ds: HashMap::new(), spans: (String::new(), 0), logs: (String::new(), 0), counts: HashMap::new(), ended: false }
+        Importer { st, into, project: None, datasets: HashMap::new(), runs: HashMap::new(), run_ds: HashMap::new(), spans: (String::new(), 0), logs: (String::new(), 0), scores: (String::new(), 0), counts: HashMap::new(), ended: false }
     }
 
     async fn flush(&mut self) -> Result<(), ApiError> {
-        for (table, buf) in [("spans", &mut self.spans), ("logs", &mut self.logs)] {
+        for (table, buf) in [("spans", &mut self.spans), ("logs", &mut self.logs), ("scores", &mut self.scores)] {
             if buf.1 > 0 {
                 let body = std::mem::take(&mut buf.0);
                 buf.1 = 0;
@@ -254,10 +257,10 @@ impl Importer {
                 }
                 self.project = Some(id);
             }
-            "span" | "log" => {
+            "span" | "log" | "score" => {
                 v["project_id"] = self.target()?.to_string().into();
                 v.as_object_mut().unwrap().remove("t");
-                let buf = if t == "span" { &mut self.spans } else { &mut self.logs };
+                let buf = match t.as_str() { "span" => &mut self.spans, "log" => &mut self.logs, _ => &mut self.scores };
                 buf.0 += &v.to_string();
                 buf.0.push('\n');
                 buf.1 += 1;
@@ -413,7 +416,6 @@ async fn delete_data(st: &AppState, p: Uuid, sel: &Selection) -> Result<(), ApiE
     let params = [("p", p.to_string())];
     if sel.traces {
         st.ch.send("DELETE FROM spans WHERE project_id = {p:UUID}".into(), None, &params, true).await?;
-        // shortcut: scores are not exported, so a move drops them with their traces; export them when someone needs that
         st.ch.send("DELETE FROM scores WHERE project_id = {p:UUID}".into(), None, &params, true).await?;
     }
     if sel.logs {
