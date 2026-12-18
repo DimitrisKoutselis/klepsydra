@@ -32,6 +32,12 @@ fn interval() -> u64 {
     std::env::var("KLEPSYDRA_ALERT_INTERVAL").ok().and_then(|v| v.parse().ok()).unwrap_or(60).max(10)
 }
 
+/// An average, rate, percentile or score decides nothing over fewer items than this (KLEPSYDRA_ALERT_MIN_SAMPLES,
+/// default 10): one failed trace out of three is not a 33% error rate worth waking someone for.
+fn min_samples() -> u64 {
+    std::env::var("KLEPSYDRA_ALERT_MIN_SAMPLES").ok().and_then(|v| v.parse().ok()).unwrap_or(10).max(1)
+}
+
 /// Starts the checker when the module is on.
 pub fn start(st: AppState) {
     if !crate::modules::M.on("alerts") {
@@ -156,10 +162,13 @@ async fn remove(_: Manager, Project(p): Project, State(st): State<AppState>, Pat
 /// The value now, and a test message to the alert's webhook and emails.
 async fn test(_: Manager, Project(p): Project, State(st): State<AppState>, Path(id): Path<Uuid>) -> R {
     let a: Row = sqlx::query_as(&format!("{SELECT} where project_id = $1 and id = $2")).bind(p).bind(id).fetch_one(&st.db).await?;
-    let value = value(&st, &a).await?;
-    let text = format!("Test of alert \"{}\": {} is {} now ({} {}).", a.name, measure_name(&a.query), show(value), a.op, a.threshold);
+    let r = value(&st, &a).await?;
+    let m = a.query["measure"].as_str().unwrap_or("");
+    let few = if r.decides() { String::new() } else { format!(" Too few to decide: it needs at least {}.", min_samples()) };
+    let text = format!("Test of alert \"{}\": {} is {} now; it fires when {} {}{}.{few}", a.name, measure_name(&a.query), show(m, r.value),
+                       side(&a.op), show(m, Some(a.threshold)), r.from(&a.query));
     let errors = notify(&st, &a, &format!("[Klepsydra] test: {}", a.name), &text).await;
-    Ok(Json(json!({ "value": value, "errors": errors })))
+    Ok(Json(json!({ "value": r.value, "samples": r.samples, "errors": errors })))
 }
 
 const SELECT: &str = "select id, project_id, name, query, op, threshold, webhook, emails, firing from alerts";
@@ -182,15 +191,39 @@ fn zero_when_empty(measure: &str) -> bool {
     !(measure.starts_with("latency") || measure.starts_with("score_") || measure.ends_with("_rate"))
 }
 
-async fn value(st: &AppState, a: &Row) -> Result<Option<f64>, ApiError> {
-    let (sql, params, _) = dashboards::build(a.project_id, &spec(&a.query)?)?;
-    let rows = st.ch.rows(&sql, &params).await?;
+/// An alert's value now, and for an average, rate, percentile or score how many items it was computed from.
+struct Reading {
+    value: Option<f64>,
+    samples: Option<u64>,
+}
+
+impl Reading {
+    /// Whether the value is enough to change the alert's state.
+    fn decides(&self) -> bool {
+        self.value.is_some() && self.samples.is_none_or(|n| n >= min_samples())
+    }
+
+    fn from(&self, q: &Value) -> String {
+        let what = match q["source"].as_str() { Some("logs") => "log lines", Some(s) => s, None => "items" };
+        self.samples.map(|n| format!(" (from {n} {what})")).unwrap_or_default()
+    }
+}
+
+async fn one(st: &AppState, p: Uuid, q: &Value) -> Result<Option<f64>, ApiError> {
+    let (sql, params, _) = dashboards::build(p, &spec(q)?)?;
+    Ok(st.ch.rows(&sql, &params).await?.first().and_then(|r| r["y"].as_f64()))
+}
+
+async fn value(st: &AppState, a: &Row) -> Result<Reading, ApiError> {
     let m = a.query["measure"].as_str().unwrap_or("");
-    Ok(match rows.first() {
-        Some(r) => r["y"].as_f64(),
-        None if zero_when_empty(m) => Some(0.0),
-        None => None,
-    })
+    if zero_when_empty(m) {
+        return Ok(Reading { value: Some(one(st, a.project_id, &a.query).await?.unwrap_or(0.0)), samples: None });
+    }
+    let mut count = a.query.clone();
+    count["measure"] = json!("count");
+    let samples = one(st, a.project_id, &count).await?.unwrap_or(0.0) as u64;
+    let value = if samples == 0 { None } else { one(st, a.project_id, &a.query).await? };
+    Ok(Reading { value, samples: Some(samples) })
 }
 
 fn fires(op: &str, threshold: f64, v: Option<f64>) -> Option<bool> {
@@ -198,8 +231,23 @@ fn fires(op: &str, threshold: f64, v: Option<f64>) -> Option<bool> {
     Some(if op == "<" { v < threshold } else { v > threshold })
 }
 
-fn show(v: Option<f64>) -> String {
-    v.map(|v| if v.fract() == 0.0 { format!("{v}") } else { format!("{v:.4}") }).unwrap_or_else(|| "no data".into())
+fn side(op: &str) -> &'static str {
+    if op == "<" { "below" } else { "above" }
+}
+
+/// A value in the measure's unit: seconds, a percentage, dollars, or a plain number.
+fn show(measure: &str, v: Option<f64>) -> String {
+    let Some(v) = v else { return "no data".into() };
+    let n = |v: f64| if v.fract() == 0.0 { format!("{v}") } else { format!("{:.4}", v).trim_end_matches('0').trim_end_matches('.').to_string() };
+    if measure.starts_with("latency") {
+        format!("{} s", n((v * 100.0).round() / 100.0))
+    } else if measure.ends_with("_rate") {
+        format!("{}%", n((v * 1000.0).round() / 10.0))
+    } else if measure == "cost" {
+        format!("${}", n((v * 100.0).round() / 100.0))
+    } else {
+        n(v)
+    }
 }
 
 fn measure_name(q: &Value) -> String {
@@ -301,18 +349,21 @@ async fn tick(st: &AppState, every: u64) -> Result<(), ApiError> {
     )
     .bind(every as f64 * 0.9).fetch_all(&st.db).await?;
     for a in due {
-        let (v, err) = match value(st, &a).await {
-            Ok(v) => (v, None),
-            Err(e) => (None, Some(e.1)),
+        let (r, err) = match value(st, &a).await {
+            Ok(r) => (r, None),
+            Err(e) => (Reading { value: None, samples: None }, Some(e.1)),
         };
-        // no data or a failed query keeps the current state rather than flapping
-        let now = fires(&a.op, a.threshold, v).unwrap_or(a.firing);
+        let v = r.value;
+        // no data, too few items or a failed query keeps the current state rather than flapping
+        let now = if r.decides() { fires(&a.op, a.threshold, v).unwrap_or(a.firing) } else { a.firing };
         let mut errors: Vec<String> = err.into_iter().collect();
         if now != a.firing {
             let project: String = sqlx::query_scalar("select name from projects where id = $1").bind(a.project_id).fetch_one(&st.db).await?;
-            let (state, verb) = if now { ("FIRING", "crossed") } else { ("resolved", "is back within") };
+            let m = a.query["measure"].as_str().unwrap_or("");
+            let (state, how) = if now { ("FIRING", "") } else { ("resolved", "no longer ") };
             let subject = format!("[Klepsydra] {state}: {} ({project})", a.name);
-            let text = format!("{}: {} is {}, which {verb} the threshold ({} {}).", a.name, measure_name(&a.query), show(v), a.op, a.threshold);
+            let text = format!("{}: {} is {}, {how}{} {}{}.", a.name, measure_name(&a.query), show(m, v), side(&a.op),
+                               show(m, Some(a.threshold)), r.from(&a.query));
             errors.extend(notify(st, &a, &subject, &text).await);
         }
         sqlx::query(
@@ -337,6 +388,11 @@ mod tests {
         assert_eq!(fires(">", 10.0, Some(10.0)), Some(false));
         assert_eq!(fires("<", 0.7, Some(0.5)), Some(true));
         assert_eq!(fires("<", 0.7, None), None);
+        assert_eq!((show("latency_p95", Some(17.4508)), show("error_rate", Some(0.05)), show("cost", Some(50.0))), ("17.45 s".into(), "5%".into(), "$50".into()));
+        assert_eq!(show("tokens", Some(1000000.0)), "1000000");
+        let few = Reading { value: Some(0.5), samples: Some(3) };
+        assert!(!few.decides() && Reading { value: Some(0.5), samples: Some(10) }.decides() && Reading { value: Some(0.0), samples: None }.decides());
+        assert_eq!(few.from(&json!({ "source": "traces" })), " (from 3 traces)");
         assert!(zero_when_empty("cost") && zero_when_empty("errors") && !zero_when_empty("error_rate") && !zero_when_empty("score_avg"));
         let s = spec(&json!({ "source": "traces", "measure": "cost", "by": "model", "hours": 24 })).unwrap();
         assert!(dashboards::build(Uuid::nil(), &s).is_ok());

@@ -25,7 +25,7 @@ curl -L -o .env https://raw.githubusercontent.com/DimitrisKoutselis/klepsydra/ma
 docker compose up -d          # UI and API on http://localhost:3000
 ```
 
-Pin a version with `KLEPSYDRA_IMAGE=dimitriskoytselis/klepsydra:0.5.1` in `.env`. From a clone of this repository,
+Pin a version with `KLEPSYDRA_IMAGE=dimitriskoytselis/klepsydra:0.5.2` in `.env`. From a clone of this repository,
 `docker compose up -d --build` builds the checkout instead of pulling.
 
 Sign in as the admin, open **Admin**, create a project (one tenant) and copy its API key: it is shown once and
@@ -250,6 +250,9 @@ An alert (module `alerts`) is a rule on any measure a dashboard can show, over t
 the `llm_judge` score average below 0.7, cost above $50 in 24 hours, or the log error rate above 5%. Rules are checked
 every `KLEPSYDRA_ALERT_INTERVAL` seconds (default 60). When a rule starts or stops firing, Klepsydra posts to its
 webhooks and emails its addresses through the SMTP settings. **Test** sends a test message and shows the value now.
+An average, rate, percentile or score decides only over at least `KLEPSYDRA_ALERT_MIN_SAMPLES` items in its window
+(default 10), so one failed trace out of three does not page anyone as a 33% error rate; with fewer the alert keeps
+its state, and messages say how many items the value came from.
 Admins manage alerts; members see them. With several replicas each alert is checked by one of them. **New alert** starts from a
 template if you like: cost spike, error rate up, slow answers, app went quiet, judge score dropped, users unhappy, token
 surge, log errors. Each fills in a common rule, which you then adjust.

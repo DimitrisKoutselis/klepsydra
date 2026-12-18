@@ -121,6 +121,9 @@ services:
 
       # ---- Alerts (module "alerts"): seconds between checks. Emails go through the SMTP settings above.
       KLEPSYDRA_ALERT_INTERVAL: ${KLEPSYDRA_ALERT_INTERVAL:-60}
+      # An average, rate, percentile or score fires or resolves only over at least this many traces, spans, scores
+      # or log lines in its window; fewer keep the alert as it is. Lower it for apps with little traffic.
+      KLEPSYDRA_ALERT_MIN_SAMPLES: ${KLEPSYDRA_ALERT_MIN_SAMPLES:-10}
       # ---- Several server replicas: true sends live page updates through Postgres, so every replica's pages see
       # every write. One replica: leave it false.
       KLEPSYDRA_LIVE_SHARED: ${KLEPSYDRA_LIVE_SHARED:-false}
