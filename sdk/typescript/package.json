@@ -1,6 +1,6 @@
 {
   "name": "klepsydra",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Klepsydra SDK for Node.js: trace your app and its OpenAI or Anthropic calls",
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/DimitrisKoutselis/klepsydra.git", "directory": "sdk/typescript" },
